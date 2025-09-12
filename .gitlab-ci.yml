@@ -1,10 +1,29 @@
+
+# app_new/.gitlab-ci.yml
 workflow:
   rules:
-    - if: '$TRIGGER_BRANCH == "main" || $TARGET_BRANCH == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
     - when: never
+stages:
+- trigger
+before_script:
+  - IMAGE_TAG_SHA=$CI_COMMIT_SHORT_SHA
+  - GITLAB_IMAGE="$CI_PROJECT_NAME:$IMAGE_TAG_SHA"
+  - echo "===========GITLAB_IMAGE============"
+  - echo $GITLAB_IMAGE
 
-# Chọn file theo branch
-include:
-  - local: "deploy_main_ctuav_erp.yml"
-    rules:
-      - if: '$TRIGGER_BRANCH == "main" || $TARGET_BRANCH == "main"'
+trigger-deploy-ci:
+  stage: trigger
+  trigger:
+    project: dt15-cicd/ctuav-erp   # đổi thành namespace thật
+    branch: main                 # nhánh của repo deploy_ci
+    strategy: depend                  # chờ downstream xong
+    forward:
+      pipeline_variables: true
+  variables:
+    # CI_CONFIG_PATH: "deploy-ci.yml"   # bắt deploy_ci dùng file này
+    TRIGGER_BRANCH: $CI_COMMIT_BRANCH
+    TARGET_BRANCH: $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+    APP_NAME: "ctuav-erp"
+    IMAGE_APP: "ctuav-erp:$CI_COMMIT_SHORT_SHA"
