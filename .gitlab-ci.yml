@@ -1,0 +1,10 @@
+workflow:
+  rules:
+    - if: '$TRIGGER_BRANCH == "main" || $TARGET_BRANCH == "main"'
+    - when: never
+
+# Chọn file theo branch
+include:
+  - local: "deploy_main_ctuav_erp.yml"
+    rules:
+      - if: '$TRIGGER_BRANCH == "main" || $TARGET_BRANCH == "main"'
