@@ -3,7 +3,7 @@ import {
   FileText, Users, FolderOpen, CheckSquare, 
   User, ChevronDown, ChevronUp, Image, ExternalLink
 } from 'lucide-react';
-import { useFrappeGetDocList, useFrappeDeleteDoc } from 'frappe-react-sdk';
+import { useFrappeGetDocList, useFrappeDeleteDoc, useFrappeAuth } from 'frappe-react-sdk';
 import { FileAttachments } from '@/components/FileAttachments';
 import type { Team } from '@/types/Todo/Team';
 import type { Project } from '@/types/Projects/Project';
@@ -30,6 +30,12 @@ interface FileAttachment {
   modified: string;
 }
 
+interface TeamMember {
+  name: string;
+  team: string;
+  user: string;
+}
+
 interface BreadcrumbItem {
   id: string;
   name: string;
@@ -48,6 +54,9 @@ export const DocumentsPage: React.FC = () => {
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
   const [documentStatuses, setDocumentStatuses] = useState<Record<string, string>>({});
   const [expandedStages, setExpandedStages] = useState<Set<string>>(new Set());
+
+  // Get current user
+  const { currentUser } = useFrappeAuth();
 
   // Helper function to get status colors and styles
   const getStatusStyles = (status: string) => {
@@ -71,13 +80,38 @@ export const DocumentsPage: React.FC = () => {
     limit: 0,
   });
 
+  // Fetch team members to check user permissions
+  const { data: teamMembers } = useFrappeGetDocList<TeamMember>('Team Member', {
+    fields: ['name', 'team', 'user'],
+    limit: 0,
+  });
+
+  // Get teams that current user belongs to
+  const userTeams = useMemo(() => {
+    if (!teamMembers || !currentUser) return [];
+    return teamMembers
+      .filter(member => member.user === currentUser)
+      .map(member => member.team);
+  }, [teamMembers, currentUser]);
+
+  // Filter teams based on user membership
+  const filteredTeams = useMemo(() => {
+    if (!teams || !currentUser) return [];
+    
+    // Admin can see all teams
+    if (currentUser === 'Administrator') return teams;
+    
+    // Regular users can only see teams they belong to
+    return teams.filter(team => userTeams.includes(team.name));
+  }, [teams, currentUser, userTeams]);
+
   const { data: projects } = useFrappeGetDocList<Project>('Project', {
     fields: ['name', 'project_name', 'owner', 'team', 'project_template'],
     limit: 0,
     filters: selectedTeam ? [['team', '=', selectedTeam]] : undefined,
   });
 
-  const { data: phases, isLoading: phasesLoading } = useFrappeGetDocList<Phase>('project_phase', {
+  const { data: phases} = useFrappeGetDocList<Phase>('project_phase', {
     fields: ['name', 'subject', 'project', 'progress', 'status'],
     limit: 0,
     filters: selectedProject ? [['project', '=', selectedProject]] : undefined,
@@ -113,16 +147,31 @@ export const DocumentsPage: React.FC = () => {
 
   // Navigation functions
   const navigateToProjects = (teamName: string, teamDisplayName: string) => {
+    // Check if user has permission to access this team
+    if (currentUser !== 'Administrator' && !userTeams.includes(teamName)) {
+      alert('Bạn không có quyền truy cập team này');
+      return;
+    }
+    
     setSelectedTeam(teamName);
     setCurrentView('projects');
+    setSearchTerm(''); // Clear search term when navigating
     setBreadcrumbs([
       { id: teamName, name: teamDisplayName, type: 'team' }
     ]);
   };
 
   const navigateToProjectDetail = (projectName: string, projectDisplayName: string) => {
+    // Additional check: verify project belongs to accessible team
+    const project = projects?.find(p => p.name === projectName);
+    if (project && project.team && currentUser !== 'Administrator' && !userTeams.includes(project.team)) {
+      alert('Bạn không có quyền truy cập dự án này');
+      return;
+    }
+    
     setSelectedProject(projectName);
     setCurrentView('project-detail');
+    setSearchTerm(''); // Clear search term when navigating
     setBreadcrumbs(prev => [...prev, { id: projectName, name: projectDisplayName, type: 'project' }]);
   };
 
@@ -132,6 +181,7 @@ export const DocumentsPage: React.FC = () => {
     const newBreadcrumbs = [...breadcrumbs];
     newBreadcrumbs.pop();
     setBreadcrumbs(newBreadcrumbs);
+    setSearchTerm(''); // Clear search term when going back
     
     if (newBreadcrumbs.length === 0) {
       setCurrentView('teams');
@@ -223,13 +273,21 @@ export const DocumentsPage: React.FC = () => {
     }
   };
 
-  // Statistics calculations
+  // Statistics calculations  
   const teamFileStats = useMemo(() => {
-    if (!teams || !fileAttachments) return {};
+    if (!filteredTeams || !fileAttachments) return {};
     
     const stats: Record<string, number> = {};
-    teams.forEach(team => {
-      const teamProjects = projects?.filter(p => p.team === team.name) || [];
+    filteredTeams.forEach(team => {
+      // Only count projects from teams the user has access to
+      const teamProjects = projects?.filter(p => {
+        // Check if project belongs to this team
+        if (p.team !== team.name) return false;
+        // Check if user has access to this team (already handled by filteredTeams, but double check)
+        if (currentUser !== 'Administrator' && !userTeams.includes(team.name)) return false;
+        return true;
+      }) || [];
+      
       let totalFiles = 0;
       
       teamProjects.forEach(project => {
@@ -248,7 +306,7 @@ export const DocumentsPage: React.FC = () => {
     });
     
     return stats;
-  }, [teams, projects, fileAttachments]);
+  }, [filteredTeams, projects, fileAttachments, currentUser, userTeams]);
 
   // Get phase document stats for template projects
   const getPhaseDocumentStats = (phase: Phase) => {
@@ -312,9 +370,9 @@ export const DocumentsPage: React.FC = () => {
   const phaseDocuments = mockProjectDocuments;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-4">
       {/* Header */}
-      <div className="p-6">
+      <div>
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Quản lý Tài liệu</h1>
           <p className="text-gray-600 mt-2">Quản lý và theo dõi tài liệu theo team và dự án</p>
@@ -325,7 +383,7 @@ export const DocumentsPage: React.FC = () => {
       {breadcrumbs.length > 0 && (
         <NavigationBreadcrumb
           items={[
-            { label: 'Teams', onClick: () => { setCurrentView('teams'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); } },
+            { label: 'Teams', onClick: () => { setCurrentView('teams'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } },
             ...breadcrumbs.map(item => ({ label: item.name }))
           ]}
           onBack={goBack}
@@ -333,20 +391,27 @@ export const DocumentsPage: React.FC = () => {
       )}
 
       {/* Search */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-3">
         <SearchAndFilters
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
           placeholder={
             currentView === 'teams' ? 'Tìm kiếm team...' :
             currentView === 'projects' ? 'Tìm kiếm dự án...' :
-            currentView === 'project-detail' ? 'Tìm kiếm tài liệu...' :
+            currentView === 'project-detail' ? 'Tìm kiếm giai đoạn...' :
             'Tìm kiếm...'
           }
           showUploadButton={currentView === 'project-detail'}
           onUpload={() => {/* Implement upload logic */}}
         />
       </div>
+
+      {/* Summary Statistics */}
+      {currentView === 'teams' && (
+        <SummaryStatistics
+          filters={[]}
+        />
+      )}
 
       {/* Main Content */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200">
@@ -355,41 +420,26 @@ export const DocumentsPage: React.FC = () => {
           <div className="p-6">
             <h2 className="text-xl font-semibold text-gray-900 mb-6">Danh sách Team</h2>
             
-            {teams && teams.length > 0 ? (
+            {filteredTeams && filteredTeams.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {teams
+                {filteredTeams
                   .filter(team => 
                     !searchTerm || (team.team || team.name).toLowerCase().includes(searchTerm.toLowerCase())
                   )
                   .map((team) => {
-                    const projectCount = projects?.filter(p => p.team === team.name).length || 0;
-                    const fileCount = teamFileStats[team.name] || 0;
-                    
+                                       
                     return (
                       <div 
                         key={team.name}
                         onClick={() => navigateToProjects(team.name, team.team || team.name)}
-                        className="bg-gradient-to-br from-blue-50 to-indigo-100 border border-blue-200 rounded-lg p-6 cursor-pointer hover:shadow-md transition-all duration-200 hover:scale-[1.02]"
+                        className="bg-gradient-to-br from-blue-50 to-indigo-100 border border-blue-200 rounded-lg p-4 cursor-pointer hover:shadow-md transition-all duration-200 hover:scale-[1.02]"
                       >
-                        <div className="flex items-start justify-between mb-4">
+                        <div className="flex items-center justify-between">
                           <div className="flex-1">
-                            <h3 className="text-lg font-semibold text-blue-900 mb-1">{team.team || team.name}</h3>
+                            <h3 className="text-base font-semibold text-gray-900 mb-1">{team.team || team.name}</h3>
                           </div>
-                          <Users className="h-6 w-6 text-blue-600 opacity-70" />
-                        </div>
-                        
-                        <div className="flex items-center justify-between text-sm">
-                          <div className="flex items-center gap-4">
-                            <div className="flex items-center gap-1">
-                              <FolderOpen className="h-4 w-4 text-blue-500" />
-                              <span className="text-blue-700">{projectCount} dự án</span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <FileText className="h-4 w-4 text-blue-500" />
-                              <span className="text-blue-700">{fileCount.toLocaleString('vi-VN')} file</span>
-                            </div>
-                          </div>
-                        </div>
+                          <Users className="h-5 w-5 text-blue-600 opacity-70" />
+                        </div>                                    
                       </div>
                     );
                   })}
@@ -397,8 +447,15 @@ export const DocumentsPage: React.FC = () => {
             ) : (
               <div className="text-center py-12">
                 <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">Không có team nào</h3>
-                <p className="text-gray-500">Hãy tạo team đầu tiên để bắt đầu quản lý tài liệu</p>
+                <h3 className="text-lg font-medium text-gray-900 mb-2">
+                  {!currentUser || currentUser === 'Guest' ? 'Chưa đăng nhập' : 'Bạn không thuộc team nào'}
+                </h3>
+                <p className="text-gray-500">
+                  {!currentUser || currentUser === 'Guest' 
+                    ? 'Vui lòng đăng nhập để xem tài liệu team' 
+                    : 'Liên hệ quản trị viên để được thêm vào team'
+                  }
+                </p>
               </div>
             )}
           </div>
@@ -412,8 +469,9 @@ export const DocumentsPage: React.FC = () => {
             </h2>
             
             {projects && projects.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="space-y-2">
                 {projects
+                  .filter(project => project.team === selectedTeam) // Only show projects from selected team
                   .filter(project => 
                     !searchTerm || project.project_name.toLowerCase().includes(searchTerm.toLowerCase())
                   )
@@ -421,21 +479,27 @@ export const DocumentsPage: React.FC = () => {
                     <div 
                       key={project.name}
                       onClick={() => navigateToProjectDetail(project.name, project.project_name)}
-                      className="bg-gradient-to-br from-green-50 to-emerald-100 border border-green-200 rounded-lg p-6 cursor-pointer hover:shadow-md transition-all duration-200 hover:scale-[1.02]"
+                      className="border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-gray-50 transition-colors duration-200"
                     >
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex-1">
-                          <h3 className="text-lg font-semibold text-green-900 mb-1">{project.project_name}</h3>
-                          <p className="text-sm text-green-700 mb-2">
-                            {project.project_template ? 'SCP' : 'Công việc'}
-                          </p>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-4">
+                          <FolderOpen className="h-5 w-5 text-green-600" />
+                          <div>
+                            <h3 className="text-lg font-semibold text-gray-900">{project.project_name}</h3>
+                            <div className="flex items-center gap-4 text-sm text-gray-600">
+                              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                {project.project_template ? 'SCP' : 'Công việc'}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <User className="h-4 w-4" />
+                                <span>{project.owner}</span>
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                        <FolderOpen className="h-6 w-6 text-green-600 opacity-70" />
-                      </div>
-                      
-                      <div className="flex items-center gap-2 text-sm text-green-700">
-                        <User className="h-4 w-4" />
-                        <span>{project.owner}</span>
+                        <div className="text-gray-400">
+                          <ChevronDown className="h-5 w-5" />
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -453,17 +517,40 @@ export const DocumentsPage: React.FC = () => {
         {/* Project Detail View */}
         {currentView === 'project-detail' && (
           <div className="p-6">
-            <h2 className="text-xl font-semibold text-gray-900 mb-6">
-              Tài liệu dự án: {breadcrumbs[1]?.name}
-            </h2>
+            {(() => {
+              // Check if user has access to this project
+              const currentProject = projects?.find(p => p.name === selectedProject);
+              if (!currentProject) {
+                return (
+                  <div className="text-center py-12">
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">Không tìm thấy dự án</h3>
+                    <p className="text-gray-500">Dự án không tồn tại hoặc đã bị xóa</p>
+                  </div>
+                );
+              }
+              
+              if (currentUser !== 'Administrator' && currentProject.team && !userTeams.includes(currentProject.team)) {
+                return (
+                  <div className="text-center py-12">
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">Không có quyền truy cập</h3>
+                    <p className="text-gray-500">Bạn không có quyền xem tài liệu của dự án này</p>
+                  </div>
+                );
+              }
+              
+              return (
+                <>
+                  <h2 className="text-xl font-semibold text-gray-900 mb-6">
+                    Tài liệu dự án: {breadcrumbs[1]?.name}
+                  </h2>
 
-            {phases && phases.length > 0 ? (
-              <div className="space-y-4">
-                {phases
-                  .filter(phase =>
-                    !searchTerm || phase.subject?.toLowerCase().includes(searchTerm.toLowerCase())
-                  )
-                  .map((phase, index) => {
+                  {phases && phases.length > 0 ? (
+                    <div className="space-y-4">
+                      {phases
+                        .filter(phase =>
+                          !searchTerm || phase.subject?.toLowerCase().includes(searchTerm.toLowerCase())
+                        )
+                        .map((phase, index) => {
                     const colorScheme = colorSchemes[index % colorSchemes.length];
                     const phaseKey = `${phase.name}-${index}`;
                     // const { totalFiles, completedFiles } = getPhaseDocumentStats(phase);
@@ -524,7 +611,7 @@ export const DocumentsPage: React.FC = () => {
                               <FileAttachments
                                 doctype="project_phase"
                                 docname={phase.name}
-                                title={`Phase Files (${phaseFiles.length})`}
+                                title={`Phase Files`}
                                 allowUpload={true}
                                 allowDelete={true}
                                 className="border-0 p-0 bg-transparent"
@@ -543,20 +630,14 @@ export const DocumentsPage: React.FC = () => {
                 <p className="text-gray-500">Dự án này chưa có phase nào được tạo</p>
               </div>
             )}
+                </>
+              );
+            })()}
           </div>
         )}
       </div>
 
-      {/* Summary Statistics */}
-      {currentView === 'teams' && (
-        <SummaryStatistics
-          totalFiles={teams ? Object.values(teamFileStats).reduce((sum, count) => sum + count, 0) : 0}
-          approvedFiles={teams?.length || 0}
-          pendingFiles={projects?.length || 0}
-          draftFiles={tasks?.length || 0}
-          emptyFiles={0}
-        />
-      )}
+      
     </div>
   );
 };
