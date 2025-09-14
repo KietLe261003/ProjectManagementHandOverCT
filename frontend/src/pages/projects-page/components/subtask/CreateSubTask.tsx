@@ -14,6 +14,7 @@ import {
 import { useProjectUsers } from '@/services/projectUsersService';
 import { useSubTaskAssignment } from '@/services/subTaskService';
 import { useTaskProgressCalculation } from '@/services/taskProgressService';
+import { toast } from "sonner";
 
 interface CreateSubTaskProps {
   isOpen: boolean;
@@ -40,6 +41,7 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { createDoc, loading } = useFrappeCreateDoc();
   const { assignSubTask } = useSubTaskAssignment();
@@ -85,6 +87,7 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
       return;
     }
 
+    setIsSubmitting(true);
     try {
       // Prepare subtask data (exclude assign_to as it's not a SubTask field)
       const { assign_to, ...subTaskData } = formData;
@@ -108,6 +111,11 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
         }
       }
 
+      // Show success message
+      toast.success("SubTask created successfully", {
+        description: `SubTask "${formData.subject}" has been created.`,
+      });
+
       // Reset form
       setFormData({
         subject: '',
@@ -123,9 +131,26 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
         onSuccess();
       }
       onClose();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error creating subtask:', error);
-      setErrors({ submit: 'Failed to create subtask. Please try again.' });
+      
+      // Show user-friendly error message
+      let errorMessage = "Failed to create subtask";
+      if (error?.message?.includes('permission')) {
+        errorMessage = 'You do not have permission to create subtasks for this project.';
+      } else if (error?.message?.includes('validation')) {
+        errorMessage = 'Please check your input data and try again.';
+      } else if (error?.message) {
+        errorMessage = error.message;
+      }
+      
+      toast.error("Failed to create subtask", {
+        description: errorMessage,
+      });
+      
+      setErrors({ submit: errorMessage });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -170,6 +195,7 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
                 onChange={(e) => handleInputChange('subject', e.target.value)}
                 placeholder="Enter subtask subject..."
                 className={errors.subject ? 'border-red-500' : ''}
+                disabled={isSubmitting || loading}
               />
               {errors.subject && (
                 <p className="text-sm text-red-600 mt-1">{errors.subject}</p>
@@ -184,6 +210,7 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
                 onChange={(e) => handleInputChange('task', e.target.value)}
                 placeholder="Enter parent task ID..."
                 className={errors.task ? 'border-red-500' : ''}
+                disabled={isSubmitting || loading}
               />
               {errors.task && (
                 <p className="text-sm text-red-600 mt-1">{errors.task}</p>
@@ -201,6 +228,7 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
                 onChange={(e) => handleInputChange('description', e.target.value)}
                 placeholder="Enter subtask description..."
                 rows={3}
+                disabled={isSubmitting || loading}
                 className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               />
             </div>
@@ -213,7 +241,7 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
                 value={formData.assign_to}
                 onChange={(e) => handleInputChange('assign_to', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                disabled={usersLoading}
+                disabled={usersLoading || isSubmitting || loading}
               >
                 <option value="">Select user...</option>
                 {projectUsers?.map((projectUser) => (
@@ -235,6 +263,7 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
                   id="priority"
                   value={formData.priority}
                   onChange={(e) => handleInputChange('priority', e.target.value)}
+                  disabled={isSubmitting || loading}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                   <option value="Low">Low</option>
@@ -249,6 +278,7 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
                   id="status"
                   value={formData.status}
                   onChange={(e) => handleInputChange('status', e.target.value)}
+                  disabled={isSubmitting || loading}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                   <option value="Open">Open</option>
@@ -266,11 +296,11 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
           )}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={handleClose}>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={loading}>
-              {loading ? 'Creating...' : 'Create SubTask'}
+            <Button type="submit" disabled={isSubmitting || loading}>
+              {isSubmitting || loading ? 'Creating...' : 'Create SubTask'}
             </Button>
           </DialogFooter>
         </form>

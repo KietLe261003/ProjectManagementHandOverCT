@@ -22,12 +22,39 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
         duration: 2000,
       });
       
+      // First, clear all client-side data
+      localStorage.clear();
+      sessionStorage.clear();
+      
+      // Clear browser cache and force reload of session data
+      if ('caches' in window) {
+        caches.keys().then(names => {
+          names.forEach(name => {
+            caches.delete(name);
+          });
+        });
+      }
+      
+      // Clear cookies manually
+      document.cookie.split(";").forEach((cookie) => {
+        const eqPos = cookie.indexOf("=");
+        const name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
+        document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=${window.location.hostname}`;
+        document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/`;
+      });
+      
       // Use Frappe's logout method
       await logout();
       
+      // Force clear frappe session object
+      if (typeof window !== 'undefined' && (window as any).frappe) {
+        (window as any).frappe.session = null;
+        (window as any).frappe.user = null;
+      }
+      
       // Small delay to show the toast before redirect
       setTimeout(() => {
-        // Use our centralized logout handling
+        // Use our centralized logout handling with force refresh
         handleTokenExpiry();
       }, 1000);
     } catch (error) {
@@ -37,7 +64,9 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
         description: 'Please try again or contact support.',
       });
       
-      // Fallback: force redirect anyway
+      // Fallback: force clear and redirect anyway
+      localStorage.clear();
+      sessionStorage.clear();
       setTimeout(() => {
         window.location.href = getLoginUrl();
       }, 2000);
