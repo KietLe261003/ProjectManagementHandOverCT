@@ -6,7 +6,7 @@ import { useFrappeGetDocList, useFrappeGetDoc } from 'frappe-react-sdk';
 import EditPhase from './EditPhase';
 import DeletePhase from './DeletePhase';
 import { usePhaseProgressCalculation } from '@/services/phaseProgressService';
-import { FileAttachments } from '@/components/FileAttachments';
+import { PhaseDocuments } from '@/components/PhaseDocuments';
 
 interface PhaseDetailsProps {
   phase: any;
@@ -598,13 +598,9 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
         )}
       </div>
 
-      {/* Phase Files Section */}
-      <FileAttachments
-        doctype="project_phase"
-        docname={phase.name}
-        title="Phase Files"
-        allowUpload={true}
-        allowDelete={true}
+      {/* Phase Documents Section */}
+      <PhaseDocuments
+        phaseId={phase.name}
         className="mt-8"
       />
 

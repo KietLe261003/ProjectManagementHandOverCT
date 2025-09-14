@@ -34,6 +34,10 @@ interface ProjectFormData {
   notes?: string;
 }
 import { toast } from '@/utils/toastUtils';
+import { useFrappeGetDocList, useFrappeCreateDoc, useFrappePostCall, useFrappeUpdateDoc } from "frappe-react-sdk";
+import type { ProjectRDTemplate } from "@/types/Todo/ProjectRDTemplate";
+import type { project_phase } from "@/types/Todo/project_phase";
+import type { Task } from "@/types/Projects/Task";
 interface CreateProjectProps {
   onProjectCreated?: () => void;
 }
@@ -41,6 +45,196 @@ interface CreateProjectProps {
 const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
   const [open, setOpen] = useState(false);
   const { createProject, isLoading } = useCreateProject();
+  const { createDoc: createPhaseDoc } = useFrappeCreateDoc();
+  const { createDoc: createTaskDoc } = useFrappeCreateDoc();
+  const { updateDoc: updatePhaseDoc } = useFrappeUpdateDoc();
+  const { call: getDocData } = useFrappePostCall("frappe.client.get");
+  const { call: getTaskApi } = useFrappePostCall("frappe.client.get");
+  
+  const {data: projectRDTemplates}=useFrappeGetDocList("ProjectRDTemplate", {
+    fields: ["name","template_name"],
+  })
+
+  // Helper function to create phases and tasks from template
+  const createPhasesAndTasks = async (projectName: string, templateName: string) => {
+    try {
+      // Get the full template data with child tables using API call
+      const templateDetails = await getDocData({
+        doctype: "ProjectRDTemplate",
+        name: templateName
+      }) as { message: ProjectRDTemplate };
+      
+      
+      if (!templateDetails?.message) {
+        return;
+      }
+
+      const template = templateDetails.message;
+      
+      if (!template.phase || !Array.isArray(template.phase) || template.phase.length === 0) {
+
+        return;
+      }
+
+      // Create phases for each phase in the template
+      for (const templatePhase of template.phase) {
+        try {
+          // Get the phase details from project_phase doctype
+          const phaseDetails = await getDocData({
+            doctype: "project_phase",
+            name: templatePhase.phase
+          }) as { message: project_phase };
+          
+          if (!phaseDetails?.message) {
+            continue;
+          }
+          const phase = phaseDetails.message;
+
+          // Create new phase for the project
+          const newPhase = await createPhaseDoc("project_phase", {
+            subject: phase.subject,
+            status: "Open",
+            priority: phase.priority || "Medium",
+            department: phase.department,
+            start_date: phase.start_date,
+            end_date: phase.end_date,
+            details: phase.details,
+            costing: phase.costing,
+            project: projectName,
+            gate: phase.gate
+          });
+
+          // Copy documents for this phase if they exist
+          if (phase.documents && Array.isArray(phase.documents) && newPhase?.name) {
+            try {
+              // Prepare documents array for the new phase
+              const documentsToAdd = phase.documents.map(phaseDocument => ({
+                documentname: phaseDocument.documentname,
+                templatelink: phaseDocument.templatelink || "",
+                fileupload: phaseDocument.fileupload || "",
+                status: phaseDocument.status || "Trống"
+              }));
+
+              // Update the phase with documents using API call
+              await updatePhaseDoc("project_phase", newPhase.name, {
+                documents: documentsToAdd
+              });
+            } catch (docError) {
+              console.error(`Error adding documents to phase ${newPhase.name}:`, docError);
+              
+              // Alternative approach: Try to get current phase and update
+              try {
+                const currentPhaseData = await getDocData({
+                  doctype: "project_phase", 
+                  name: newPhase.name
+                }) as { message: project_phase };
+
+                if (currentPhaseData?.message) {
+                  const existingDocs = currentPhaseData.message.documents || [];
+                  const newDocs = phase.documents.map(phaseDocument => ({
+                    documentname: phaseDocument.documentname,
+                    templatelink: phaseDocument.templatelink || "",
+                    fileupload: phaseDocument.fileupload || "",
+                    status: phaseDocument.status || "Trống"
+                  }));
+
+                  await updatePhaseDoc("project_phase", newPhase.name, {
+                    documents: [...existingDocs, ...newDocs]
+                  });
+                }
+              } catch (fallbackError) {
+                console.error(`Fallback method also failed for phase documents:`, fallbackError);
+              }
+            }
+          }
+
+          // Create tasks for this phase if they exist
+          if (phase.tasks && Array.isArray(phase.tasks) && newPhase?.name) {
+            for (const phaseTask of phase.tasks) {
+              if (phaseTask.task) {
+                try {
+                  // Get task details
+                  const taskDetails = await getTaskApi({
+                    doctype: "Task",
+                    name: phaseTask.task
+                  }) as { message: Task };
+                  
+                  if (taskDetails?.message) {
+                    const task = taskDetails.message;
+                    const newTask = await createTaskDoc("Task", {
+                      subject: task.subject,
+                      project: projectName,
+                      type: task.type,
+                      status: "Open",
+                      priority: task.priority || "Medium",
+                      task_weight: task.task_weight,
+                      exp_start_date: task.exp_start_date,
+                      expected_time: task.expected_time,
+                      exp_end_date: task.exp_end_date,
+                      duration: task.duration,
+                      is_milestone: task.is_milestone,
+                      description: task.description,
+                      department: task.department,
+                      company: task.company
+                    });
+
+                    // Create ProjectPhaseTask to link task to phase
+                    if (newTask?.name) {
+                      try {
+                        // Create child table entry to link task to phase
+                        await createTaskDoc("Project Phase Task", {
+                          parent: newPhase.name,
+                          parenttype: "project_phase",
+                          parentfield: "tasks",
+                          task: newTask.name
+                        });
+                      } catch (linkError) {
+                        console.error(`Error creating ProjectPhaseTask link:`, linkError);
+                        
+                        // Alternative: Try using updatePhaseDoc to add task to phase
+                        try {
+                          // Get current phase data first
+                          const currentPhaseData = await getDocData({
+                            doctype: "project_phase",
+                            name: newPhase.name
+                          }) as { message: project_phase };
+
+                          if (currentPhaseData?.message) {
+                            const currentTasks = currentPhaseData.message.tasks || [];
+                            const updatedTasks = [
+                              ...currentTasks,
+                              {
+                                task: newTask.name
+                              }
+                            ];
+
+                            await updatePhaseDoc("project_phase", newPhase.name, {
+                              tasks: updatedTasks
+                            });
+                          }
+                        } catch (updateError) {
+                          console.error(`Error updating phase with task:`, updateError);
+                        }
+                      }
+                    }
+                  }
+                } catch (taskError) {
+                  console.error(`Error creating task ${phaseTask.task}:`, taskError);
+                }
+              }
+            }
+          }
+        } catch (phaseError) {
+          console.error(`Error creating phase ${templatePhase.phase}:`, phaseError);
+        }
+      }
+      
+      toast.success("Template phases and tasks created successfully");
+    } catch (error) {
+      console.error("Error creating phases and tasks:", error);
+      toast.error("Failed to create phases and tasks from template");
+    }
+  };
 
   const {
     register,
@@ -57,7 +251,16 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
 
   const onSubmit = async (data: ProjectFormData) => {
     try {
-      await createProject(data);
+      // Separate the ProjectRDTemplate from the project data
+      const { project_template, ...projectData } = data;
+      
+      // Create project without the project_template field since it's for ProjectRDTemplate
+      const createdProject = await createProject(projectData);
+
+      // If a template was selected, create phases and tasks
+      if (project_template && createdProject?.name) {
+        await createPhasesAndTasks(createdProject.name, project_template);
+      }
 
       // Reset form and close dialog on success
       reset();
@@ -267,20 +470,25 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
               </div>
             </div>
 
-            {/* Project Template */}
+            {/* Project R&D Template */}
             <div className="grid gap-2">
-              <Label>Project Template</Label>
+              <Label>Project R&D Template</Label>
               <Controller
                 name="project_template"
                 control={control}
                 render={({ field }) => (
-                  <Combobox
-                    doctype="Project Template"
+                  <select
                     value={field.value || ""}
                     onChange={field.onChange}
-                    placeholder="Select project template..."
-                    className="w-full"
-                  />
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <option value="">Select R&D template...</option>
+                    {projectRDTemplates?.map((template: ProjectRDTemplate) => (
+                      <option key={template.name} value={template.name}>
+                        {template.template_name}
+                      </option>
+                    ))}
+                  </select>
                 )}
               />
             </div>

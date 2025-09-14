@@ -4,7 +4,6 @@ import {
   DollarSign,
   Users,
   Edit,
-  Trash2,
   BookOpen,
   BarChart3,
 } from "lucide-react";
@@ -138,6 +137,7 @@ export function DetailProject({
     "Task",
     selectedTask?.name || "",
     {
+      fields: ['name', 'subject', 'status', 'priority', 'exp_start_date', 'exp_end_date', 'progress', 'description', 'project'],
       revalidateIfStale: true,
       revalidateOnFocus: true,
       revalidateOnReconnect: true,
@@ -185,14 +185,14 @@ export function DetailProject({
 
   // Auto-update selectedSubTask when subtaskData changes
   useEffect(() => {
-    if (subtaskData && selectedSubTask?.name === subtaskData.name) {
+    if (subtaskData && selectedSubTask && selectedSubTask.name === subtaskData.name) {
       setSelectedSubTask(subtaskData);
     }
   }, [subtaskData, selectedSubTask?.name]);
 
   // Auto-update selectedTask when taskData changes
   useEffect(() => {
-    if (taskData && selectedTask?.name === taskData.name) {
+    if (taskData && selectedTask && selectedTask.name === taskData.name) {
       setSelectedTask(taskData);
     }
   }, [taskData, selectedTask?.name]);
@@ -319,12 +319,6 @@ export function DetailProject({
   const handleEditProject = () => {
     setShowEditProjectDialog(true);
   };
-
-  // Handle delete project
-  const handleDeleteProject = () => {
-    setShowDeleteProjectDialog(true);
-  };
-
   // Handle edit success
   const handleEditSuccess = () => {
     refreshProject(); // Refresh current project data
@@ -419,15 +413,6 @@ export function DetailProject({
               >
                 <Edit className="h-5 w-5 mr-2" />
                 Edit Project
-              </Button>
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={handleDeleteProject}
-                className="bg-red-600/20 border-red-400/30 text-red-200 hover:bg-red-600/30 backdrop-blur-sm"
-              >
-                <Trash2 className="h-5 w-5 mr-2" />
-                Delete
               </Button>
               <Button
                 variant="ghost"
@@ -548,7 +533,7 @@ export function DetailProject({
       {/* Navigation Tabs - UAV Style */}
       <div className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
         <div className="mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex space-x-8 overflow-x-auto">
+          <div className="flex space-x-8 overflow-x-auto scrollbar-hide">
             {[
               { id: "overview", label: "Overview", icon: "📊" },
               { id: "tasks", label: "Tasks & Phases", icon: "📋" },
@@ -590,14 +575,15 @@ export function DetailProject({
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`py-4 px-6 text-sm font-medium border-b-2 transition-all duration-200 whitespace-nowrap flex items-center space-x-2 ${
+                title={tab.label} // Add tooltip for full text
+                className={`py-4 px-6 text-sm font-medium border-b-2 transition-all duration-200 whitespace-nowrap flex items-center space-x-2 min-w-0 max-w-xs ${
                   activeTab === tab.id
                     ? "border-slate-600 text-slate-800 bg-slate-50"
                     : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 hover:bg-slate-50/50"
                 }`}
               >
-                <span>{tab.icon}</span>
-                <span>{tab.label}</span>
+                <span className="flex-shrink-0">{tab.icon}</span>
+                <span className="truncate">{tab.label}</span>
                 {(tab.id === "phase-details" ||
                   tab.id === "task-details" ||
                   tab.id === "subtask-details") && (
@@ -1005,27 +991,6 @@ export function DetailProject({
 
             {activeTab === "phase-details" && selectedPhase && (
               <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
-                <div className="bg-gradient-to-r from-purple-50 to-indigo-100 px-8 py-6 border-b border-gray-200">
-                  <h3 className="text-2xl font-bold text-gray-900 flex items-center gap-3">
-                    <div className="h-10 w-10 bg-purple-600 rounded-lg flex items-center justify-center">
-                      <svg
-                        className="h-6 w-6 text-white"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </div>
-                    Phase Details: {selectedPhase.subject}
-                  </h3>
-                  <p className="text-gray-600 mt-2">
-                    Manage tasks and track progress for this phase
-                  </p>
-                </div>
                 <div className="p-8">
                   <PhaseDetails
                     phase={selectedPhase}
@@ -1080,28 +1045,6 @@ export function DetailProject({
 
             {activeTab === "subtask-details" && selectedSubTask && (
               <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
-                <div className="bg-gradient-to-r from-pink-50 to-rose-100 px-8 py-6 border-b border-gray-200">
-                  <h3 className="text-2xl font-bold text-gray-900 flex items-center gap-3">
-                    <div className="h-10 w-10 bg-pink-600 rounded-lg flex items-center justify-center">
-                      <svg
-                        className="h-6 w-6 text-white"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </div>
-                    Subtask Details:{" "}
-                    {selectedSubTask.subject || selectedSubTask.name}
-                  </h3>
-                  <p className="text-gray-600 mt-2">
-                    Detailed view and management of subtask
-                  </p>
-                </div>
                 <div className="p-8">
                   <SubTaskDetails
                     subtask={selectedSubTask}
