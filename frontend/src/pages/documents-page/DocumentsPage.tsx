@@ -1,11 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { 
   FileText, Users, FolderOpen, CheckSquare, 
   User, ChevronDown, ChevronUp, Image, ExternalLink
 } from 'lucide-react';
-import { useFrappeGetDocList, useFrappeDeleteDoc, useFrappeAuth } from 'frappe-react-sdk';
+import { useFrappeGetDocList, useFrappeDeleteDoc, useFrappeAuth, useFrappeGetDoc } from 'frappe-react-sdk';
 import { FileAttachments } from '@/components/FileAttachments';
 import type { Team } from '@/types/Todo/Team';
+import type { team_member } from '@/types/Todo/team_member';
 import type { Project } from '@/types/Projects/Project';
 import type { Phase } from '@/types';
 import type { Task } from '@/types';
@@ -30,11 +31,7 @@ interface FileAttachment {
   modified: string;
 }
 
-interface TeamMember {
-  name: string;
-  team: string;
-  user: string;
-}
+// Remove this interface since we're using the proper type from definitions
 
 interface BreadcrumbItem {
   id: string;
@@ -74,36 +71,176 @@ export const DocumentsPage: React.FC = () => {
     }
   };
 
-  // Data fetching
+  // Data fetching - Fetch teams first, then team members based on team names
   const { data: teams } = useFrappeGetDocList<Team>('Team', {
-    fields: ['name', 'team', 'department'],
+    fields: ['name', 'team', 'department', 'teamlead'],
     limit: 0,
   });
 
-  // Fetch team members to check user permissions
-  const { data: teamMembers } = useFrappeGetDocList<TeamMember>('Team Member', {
-    fields: ['name', 'team', 'user'],
+  // Fetch team members using team names as filter (if teams are available)
+  const teamNames = teams?.map(team => team.name) || [];
+  const { data: teamMembersFromTable } = useFrappeGetDocList('team_member', {
+    fields: ['name', 'parent', 'user', 'role'],
+    filters: teamNames.length > 0 ? [['parent', 'in', teamNames]] : undefined,
     limit: 0,
   });
+  
+  console.log('Fetched team members from table:', teamMembersFromTable);
+  // Also try the wildcard approach for teams
+  const { data: teamsWithMembers } = useFrappeGetDocList<Team>('Team', {
+    fields: ['*'], // Get all fields including child tables
+    limit: 0,
+  });
+
+  // Try fetching individual team documents for the first team (as a test)
+  const firstTeamName = teams?.[0]?.name;
+  const { data: sampleTeamDoc } = useFrappeGetDoc<Team>('Team', firstTeamName, {
+    enabled: !!firstTeamName
+  });
+
+  // Additional debug logging for API responses
+  React.useEffect(() => {
+    console.log('Teams:', teams);
+    console.log('Team Members:', teamMembersFromTable);
+  }, [teams, teamMembersFromTable]);
+
+  // Extract team members from multiple data sources
+  const teamMembers = useMemo(() => {
+    let allMembers: team_member[] = [];
+    
+    // Try filtered team_member table first
+    if (teamMembersFromTable && teamMembersFromTable.length > 0) {
+      allMembers = teamMembersFromTable.map(member => ({
+        ...member,
+        parent: member.parent || ''
+      }));
+      return allMembers;
+    }
+    
+    // Try sample team document
+    if (sampleTeamDoc && sampleTeamDoc.team_member && Array.isArray(sampleTeamDoc.team_member)) {
+      sampleTeamDoc.team_member.forEach(member => {
+        const memberWithParent = {
+          ...member,
+          parent: sampleTeamDoc.name
+        };
+        allMembers.push(memberWithParent);
+      });
+      
+      if (allMembers.length > 0) {
+        return allMembers;
+      }
+    }
+    
+    // Try teams with all fields
+    if (teamsWithMembers && teamsWithMembers.length > 0) {
+      teamsWithMembers.forEach(team => {
+        if (team.team_member && Array.isArray(team.team_member)) {
+          team.team_member.forEach(member => {
+            const memberWithParent = {
+              ...member,
+              parent: team.name
+            };
+            allMembers.push(memberWithParent);
+          });
+        }
+      });
+      
+      if (allMembers.length > 0) {
+        return allMembers;
+      }
+    }
+    
+    // Fallback to basic teams
+    if (teams && teams.length > 0) {
+      teams.forEach(team => {
+        if (team.team_member && Array.isArray(team.team_member)) {
+          team.team_member.forEach(member => {
+            const memberWithParent = {
+              ...member,
+              parent: team.name
+            };
+            allMembers.push(memberWithParent);
+          });
+        }
+      });
+    }
+    
+    return allMembers;
+  }, [teams, teamMembersFromTable, teamsWithMembers, sampleTeamDoc]);
+
+  // Debug logging
+  React.useEffect(() => {
+    console.log('Current User:', currentUser);
+    console.log('Final Extracted Team Members:', teamMembers);
+    
+    if (teamMembers && currentUser) {
+      const userMemberships = teamMembers.filter(member => member.user === currentUser);
+      console.log('User Memberships:', userMemberships);
+      
+      const userTeamNames = userMemberships.map(member => member.parent);
+      console.log('User Team Names:', userTeamNames);
+    }
+  }, [currentUser, teamMembers]);
 
   // Get teams that current user belongs to
   const userTeams = useMemo(() => {
     if (!teamMembers || !currentUser) return [];
     return teamMembers
       .filter(member => member.user === currentUser)
-      .map(member => member.team);
+      .map(member => member.parent);
   }, [teamMembers, currentUser]);
 
-  // Filter teams based on user membership
+  // Comprehensive function to check if user has access to a team
+  const hasTeamAccess = useCallback((teamName: string): boolean => {
+    // Administrator has access to all teams
+    if (currentUser === 'Administrator') {
+      return true;
+    }
+    
+    // Check if user is not logged in
+    if (!currentUser || currentUser === 'Guest') {
+      return false;
+    }
+    
+    // Check if user is a member of the team
+    const isMember = teamMembers?.some(member => 
+      member.user === currentUser && member.parent === teamName
+    );
+    
+    return !!isMember;
+  }, [currentUser, teamMembers]);
+
+  // Get user's role in a specific team
+  const getUserRoleInTeam = useCallback((teamName: string): "Leader" | "Member" | null => {
+    if (!hasTeamAccess(teamName)) return null;
+    
+    // For Administrator, always return as Leader
+    if (currentUser === 'Administrator') return "Leader";
+    
+    // Find user's role in the team
+    const teamMember = teamMembers?.find(member => 
+      member.user === currentUser && member.parent === teamName
+    );
+    
+    return teamMember?.role || null;
+  }, [hasTeamAccess, currentUser, teamMembers]);
+
+  // Filter teams based on user membership with enhanced security
   const filteredTeams = useMemo(() => {
-    if (!teams || !currentUser) return [];
+    if (!teams || !currentUser) {
+      return [];
+    }
     
     // Admin can see all teams
-    if (currentUser === 'Administrator') return teams;
+    if (currentUser === 'Administrator') {
+      return teams;
+    }
     
-    // Regular users can only see teams they belong to
-    return teams.filter(team => userTeams.includes(team.name));
-  }, [teams, currentUser, userTeams]);
+    // Regular users can only see teams they are members of
+    const accessibleTeams = teams.filter(team => hasTeamAccess(team.name));
+    return accessibleTeams;
+  }, [teams, currentUser, hasTeamAccess]);
 
   const { data: projects } = useFrappeGetDocList<Project>('Project', {
     fields: ['name', 'project_name', 'owner', 'team', 'project_template'],
@@ -145,11 +282,11 @@ export const DocumentsPage: React.FC = () => {
     );
   };
 
-  // Navigation functions
+  // Navigation functions with enhanced security
   const navigateToProjects = (teamName: string, teamDisplayName: string) => {
     // Check if user has permission to access this team
-    if (currentUser !== 'Administrator' && !userTeams.includes(teamName)) {
-      alert('Bạn không có quyền truy cập team này');
+    if (!hasTeamAccess(teamName)) {
+      alert('Bạn không có quyền truy cập team này. Chỉ các thành viên của team mới có thể xem tài liệu.');
       return;
     }
     
@@ -164,8 +301,16 @@ export const DocumentsPage: React.FC = () => {
   const navigateToProjectDetail = (projectName: string, projectDisplayName: string) => {
     // Additional check: verify project belongs to accessible team
     const project = projects?.find(p => p.name === projectName);
-    if (project && project.team && currentUser !== 'Administrator' && !userTeams.includes(project.team)) {
-      alert('Bạn không có quyền truy cập dự án này');
+    
+    // Check if project exists
+    if (!project) {
+      alert('Dự án không tồn tại hoặc đã bị xóa.');
+      return;
+    }
+    
+    // Check if user has access to the project's team
+    if (project.team && !hasTeamAccess(project.team)) {
+      alert('Bạn không có quyền truy cập dự án này. Chỉ các thành viên của team có thể xem tài liệu dự án.');
       return;
     }
     
@@ -273,7 +418,7 @@ export const DocumentsPage: React.FC = () => {
     }
   };
 
-  // Statistics calculations  
+  // Statistics calculations with enhanced security
   const teamFileStats = useMemo(() => {
     if (!filteredTeams || !fileAttachments) return {};
     
@@ -283,8 +428,8 @@ export const DocumentsPage: React.FC = () => {
       const teamProjects = projects?.filter(p => {
         // Check if project belongs to this team
         if (p.team !== team.name) return false;
-        // Check if user has access to this team (already handled by filteredTeams, but double check)
-        if (currentUser !== 'Administrator' && !userTeams.includes(team.name)) return false;
+        // Check if user has access to this team
+        if (!hasTeamAccess(team.name)) return false;
         return true;
       }) || [];
       
@@ -306,7 +451,7 @@ export const DocumentsPage: React.FC = () => {
     });
     
     return stats;
-  }, [filteredTeams, projects, fileAttachments, currentUser, userTeams]);
+  }, [filteredTeams, projects, fileAttachments, hasTeamAccess]);
 
   // Get phase document stats for template projects
   const getPhaseDocumentStats = (phase: Phase) => {
@@ -375,7 +520,20 @@ export const DocumentsPage: React.FC = () => {
       <div>
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Quản lý Tài liệu</h1>
-          <p className="text-gray-600 mt-2">Quản lý và theo dõi tài liệu theo team và dự án</p>
+          <p className="text-gray-600 mt-2">
+            Quản lý và theo dõi tài liệu theo team và dự án. 
+            <span className="text-blue-600 font-medium"> Chỉ các thành viên của team mới có thể truy cập tài liệu.</span>
+          </p>
+          {currentUser && currentUser !== 'Guest' && (
+            <div className="mt-2 text-sm text-gray-500">
+              Đăng nhập với tài khoản: <span className="font-medium text-gray-700">{currentUser}</span>
+              {currentUser === 'Administrator' && (
+                <span className="ml-2 inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                  Quản trị viên - Có thể xem tất cả team
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -427,7 +585,8 @@ export const DocumentsPage: React.FC = () => {
                     !searchTerm || (team.team || team.name).toLowerCase().includes(searchTerm.toLowerCase())
                   )
                   .map((team) => {
-                                       
+                    const userRole = getUserRoleInTeam(team.name);
+                    
                     return (
                       <div 
                         key={team.name}
@@ -437,6 +596,25 @@ export const DocumentsPage: React.FC = () => {
                         <div className="flex items-center justify-between">
                           <div className="flex-1">
                             <h3 className="text-base font-semibold text-gray-900 mb-1">{team.team || team.name}</h3>
+                            <div className="flex items-center gap-2 mb-2">
+                              {userRole && (
+                                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                                  userRole === 'Leader' 
+                                    ? 'bg-green-100 text-green-800' 
+                                    : 'bg-blue-100 text-blue-800'
+                                }`}>
+                                  {userRole === 'Leader' ? 'Trưởng nhóm' : 'Thành viên'}
+                                </span>
+                              )}
+                              {team.department && (
+                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                  {team.department}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-gray-600">
+                              Nhấn để xem tài liệu team
+                            </p>
                           </div>
                           <Users className="h-5 w-5 text-blue-600 opacity-70" />
                         </div>                                    
@@ -452,10 +630,20 @@ export const DocumentsPage: React.FC = () => {
                 </h3>
                 <p className="text-gray-500">
                   {!currentUser || currentUser === 'Guest' 
-                    ? 'Vui lòng đăng nhập để xem tài liệu team' 
-                    : 'Liên hệ quản trị viên để được thêm vào team'
+                    ? 'Vui lòng đăng nhập để xem tài liệu team. Chỉ các thành viên của team mới có thể truy cập tài liệu.' 
+                    : 'Liên hệ quản trị viên để được thêm vào team. Chỉ các thành viên được chỉ định mới có thể xem tài liệu team.'
                   }
                 </p>
+                {(!currentUser || currentUser === 'Guest') && (
+                  <div className="mt-4">
+                    <button 
+                      onClick={() => window.location.href = '/login'}
+                      className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                    >
+                      Đăng nhập
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -508,7 +696,10 @@ export const DocumentsPage: React.FC = () => {
               <div className="text-center py-12">
                 <FolderOpen className="h-12 w-12 text-gray-400 mx-auto mb-4" />
                 <h3 className="text-lg font-medium text-gray-900 mb-2">Không có dự án nào</h3>
-                <p className="text-gray-500">Team này chưa có dự án nào</p>
+                <p className="text-gray-500">
+                  Team này chưa có dự án nào hoặc bạn không có quyền xem các dự án hiện có.
+                  <br />Chỉ các thành viên của team mới có thể xem tài liệu dự án.
+                </p>
               </div>
             )}
           </div>
@@ -529,11 +720,12 @@ export const DocumentsPage: React.FC = () => {
                 );
               }
               
-              if (currentUser !== 'Administrator' && currentProject.team && !userTeams.includes(currentProject.team)) {
+              // Enhanced security check - verify team access
+              if (currentProject.team && !hasTeamAccess(currentProject.team)) {
                 return (
                   <div className="text-center py-12">
                     <h3 className="text-lg font-medium text-gray-900 mb-2">Không có quyền truy cập</h3>
-                    <p className="text-gray-500">Bạn không có quyền xem tài liệu của dự án này</p>
+                    <p className="text-gray-500">Bạn không có quyền xem tài liệu của dự án này. Chỉ các thành viên của team mới có thể truy cập.</p>
                   </div>
                 );
               }
