@@ -238,8 +238,9 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
         {/* Header Row */}
         <div className="bg-gray-50 px-6 py-3 border-b border-gray-200 grid grid-cols-12 gap-4 text-sm font-medium text-gray-700">
           <div className="col-span-3">Phase / Task</div>
-          <div className="col-span-2 text-center">Status</div>
+          <div className="col-span-1 text-center">Status</div>
           <div className="col-span-1 text-center">Priority</div>
+          <div className="col-span-1 text-center">Progress</div>
           <div className="col-span-2 text-center">Assignee</div>
           <div className="col-span-2 text-center">Start Date</div>
           <div className="col-span-2 text-center">End Date</div>
@@ -294,7 +295,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                     </div>
                     
                     {/* Status Column */}
-                    <div className="col-span-2 text-center">
+                    <div className="col-span-1 text-center">
                       <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(phase.status || 'Open')}`}>
                         {phase.status || 'Open'}
                       </span>
@@ -307,6 +308,21 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                           {phase.priority}
                         </span>
                       )}
+                    </div>
+                    
+                    {/* Progress Column */}
+                    <div className="col-span-1 text-center">
+                      <div className="flex items-center justify-center">
+                        <div className="w-12 bg-gray-200 rounded-full h-2">
+                          <div 
+                            className="bg-blue-600 h-2 rounded-full transition-all duration-300" 
+                            style={{ width: `${phase.progress || 0}%` }}
+                          ></div>
+                        </div>
+                        <span className="ml-2 text-xs text-gray-600">
+                          {phase.progress || 0}%
+                        </span>
+                      </div>
                     </div>
                     
                     {/* Assignee Column */}
@@ -376,7 +392,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                                 {displayTask.subject || phaseTask.task}
                               </span>
                             </div>
-                            <div className="col-span-2 text-center">
+                            <div className="col-span-1 text-center">
                               <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(displayTask.status || 'Open')}`}>
                                 {displayTask.status || 'Open'}
                               </span>
@@ -387,6 +403,19 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                                   {displayTask.priority}
                                 </span>
                               )}
+                            </div>
+                            <div className="col-span-1 text-center">
+                              <div className="flex items-center justify-center">
+                                <div className="w-10 bg-gray-200 rounded-full h-1.5">
+                                  <div 
+                                    className="bg-green-600 h-1.5 rounded-full transition-all duration-300" 
+                                    style={{ width: `${displayTask.progress || 0}%` }}
+                                  ></div>
+                                </div>
+                                <span className="ml-1 text-xs text-gray-600">
+                                  {displayTask.progress || 0}%
+                                </span>
+                              </div>
                             </div>
                             <div className="col-span-2 text-center text-sm text-gray-600">
                               {getTaskAssignee(phaseTask.task) || '-'}
@@ -415,13 +444,26 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                                   <div className="col-span-3 text-gray-700 text-sm truncate">
                                     {subtask.subject}
                                   </div>
-                                  <div className="col-span-2 text-center">
+                                  <div className="col-span-1 text-center">
                                     <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(subtask.status || 'Open')}`}>
                                       {subtask.status || 'Open'}
                                     </span>
                                   </div>
                                   <div className="col-span-1 text-center">
                                     {/* Subtasks typically don't have priority */}
+                                  </div>
+                                  <div className="col-span-1 text-center">
+                                    <div className="flex items-center justify-center">
+                                      <div className="w-8 bg-gray-200 rounded-full h-1">
+                                        <div 
+                                          className="bg-yellow-600 h-1 rounded-full transition-all duration-300" 
+                                          style={{ width: `${subtask.progress || 0}%` }}
+                                        ></div>
+                                      </div>
+                                      <span className="ml-1 text-xs text-gray-600">
+                                        {subtask.progress || 0}%
+                                      </span>
+                                    </div>
                                   </div>
                                   <div className="col-span-2 text-center text-sm text-gray-600">
                                     {getSubtaskAssignee(subtask.name) || '-'}
