@@ -3,8 +3,6 @@ import { useFrappeGetDocList } from 'frappe-react-sdk';
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CreateProjectPhase } from './phase/CreateProjectPhase';
-import { CreateStandaloneTask } from './task';
-import type { SubTask } from '@/types/Todo/SubTask';
 import { usePhaseProgressAutoUpdate } from '@/hooks/usePhaseProgressAutoUpdate';
 
 interface ProjectTaskManagementProps {
@@ -23,14 +21,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
   const [expandedPhases, setExpandedPhases] = useState<Set<string>>(new Set());
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
   const [isCreatePhaseModalOpen, setIsCreatePhaseModalOpen] = useState(false);
-  const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
   const [phasesWithTasks, setPhasesWithTasks] = useState<any[]>([]);
-  const [tooltip, setTooltip] = useState<{
-    visible: boolean;
-    text: string;
-    x: number;
-    y: number;
-  }>({ visible: false, text: '', x: 0, y: 0 });
 
   // Fetch project phases list first
   const { data: phasesList, isLoading: phasesLoading, mutate: mutatePhases } = useFrappeGetDocList('project_phase', {
@@ -40,9 +31,95 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
     limit: 0 // Get all phases
   });
 
+  // Fetch tasks for phase tasks display only (not for standalone task creation)
+  const { data: tasks, isLoading: tasksLoading, mutate: mutateTasks } = useFrappeGetDocList('Task', {
+    fields: ['name', 'subject', 'status', 'priority', 'project', 'exp_start_date', 'exp_end_date', 'progress'],
+    filters: [['project', '=', projectName]],
+    orderBy: { field: 'exp_start_date', order: 'asc' },
+    limit: 0 // Get all tasks for phase task references
+  });
+
+  // Get task names from phases to filter subtasks
+  const phaseTaskNames = phasesWithTasks.flatMap(phase => 
+    phase.tasks?.map((phaseTask: any) => phaseTask.task) || []
+  );
+
+  // Fetch subtasks only for tasks that are in phases
+  const { data: subtasks, isLoading: subtasksLoading, mutate: mutateSubtasks } = useFrappeGetDocList('SubTask', {
+    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description'],
+    filters: phaseTaskNames.length > 0 ? [['task', 'in', phaseTaskNames]] : [['task', '=', 'dummy-non-existent-task']],
+    orderBy: { field: 'start_date', order: 'asc' },
+    limit: 0 // Get subtasks only for phase tasks
+  });
+
+  // Fetch assignment data for phases
+  const { data: phaseAssignments } = useFrappeGetDocList('ToDo', {
+    fields: ['name', 'allocated_to', 'reference_name'],
+    filters: [
+      ['reference_type', '=', 'project_phase'],
+      ['reference_name', 'in', phasesList?.map(p => p.name) || []]
+    ],
+    limit: 0
+  });
+
+  // Fetch assignment data for tasks
+  const { data: taskAssignments } = useFrappeGetDocList('ToDo', {
+    fields: ['name', 'allocated_to', 'reference_name'],
+    filters: [
+      ['reference_type', '=', 'Task'],
+      ['reference_name', 'in', tasks?.map(t => t.name) || []]
+    ],
+    limit: 0
+  });
+
+  // Fetch assignment data for subtasks
+  const { data: subtaskAssignments } = useFrappeGetDocList('ToDo', {
+    fields: ['name', 'allocated_to', 'reference_name'],
+    filters: [
+      ['reference_type', '=', 'SubTask'],
+      ['reference_name', 'in', subtasks?.map(s => s.name) || []]
+    ],
+    limit: 0
+  });
+
+  // Get unique assignees to fetch user details
+  const allAssignees = [
+    ...(phaseAssignments?.map(a => a.allocated_to) || []),
+    ...(taskAssignments?.map(a => a.allocated_to) || []),
+    ...(subtaskAssignments?.map(a => a.allocated_to) || [])
+  ].filter((email, index, arr) => email && arr.indexOf(email) === index);
+
+  // Fetch user details for all assignees
+  const { data: userDetails } = useFrappeGetDocList('User', {
+    fields: ['name', 'full_name', 'email'],
+    filters: allAssignees.length > 0 ? [['name', 'in', allAssignees]] : [['name', '=', 'dummy-non-existent-user']],
+    limit: 0
+  });
+
+  // Utility functions to get assignee full name from assignment data
+  const getPhaseAssignee = (phaseName: string) => {
+    const assignment = phaseAssignments?.find(a => a.reference_name === phaseName);
+    if (!assignment?.allocated_to) return null;
+    const user = userDetails?.find(u => u.name === assignment.allocated_to);
+    return user?.full_name || assignment.allocated_to;
+  };
+
+  const getTaskAssignee = (taskName: string) => {
+    const assignment = taskAssignments?.find(a => a.reference_name === taskName);
+    if (!assignment?.allocated_to) return null;
+    const user = userDetails?.find(u => u.name === assignment.allocated_to);
+    return user?.full_name || assignment.allocated_to;
+  };
+
+  const getSubtaskAssignee = (subtaskName: string) => {
+    const assignment = subtaskAssignments?.find(a => a.reference_name === subtaskName);
+    if (!assignment?.allocated_to) return null;
+    const user = userDetails?.find(u => u.name === assignment.allocated_to);
+    return user?.full_name || assignment.allocated_to;
+  };
+
   // Use auto-update hook for realtime phase progress updates
   usePhaseProgressAutoUpdate(projectName, () => {
-    console.log('Phase progress updated, refreshing UI...');
     mutatePhases();
   });
 
@@ -83,26 +160,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
     } else {
       setPhasesWithTasks([]);
     }
-  }, [phasesList?.length, phasesList?.map(p => p.name).join(',')]);  // More stable dependencies
-
-  // Fetch all tasks for this project
-  const { data: tasks, isLoading: tasksLoading, mutate: mutateTasks } = useFrappeGetDocList('Task', {
-    fields: ['name', 'subject', 'status', 'priority', 'project', 'exp_start_date', 'exp_end_date', 'progress'],
-    filters: [['project', '=', projectName]],
-    orderBy: { field: 'exp_start_date', order: 'asc' },
-    limit: 0 // Get all tasks
-  });
-
-  // Get task names for filtering subtasks
-  const taskNames = tasks?.map((task: any) => task.name) || [];
-
-  // Fetch all subtasks for tasks in this project
-  const { data: subtasks, isLoading: subtasksLoading, mutate: mutateSubtasks } = useFrappeGetDocList('SubTask', {
-    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description'],
-    filters: taskNames.length > 0 ? [['task', 'in', taskNames]] : [['task', '=', 'dummy-non-existent-task']],
-    orderBy: { field: 'start_date', order: 'asc' },
-    limit: 0 // Get all subtasks
-  });
+    }, [phasesList?.length, phasesList?.map(p => p.name).join(',')]);  // More stable dependencies
 
   const togglePhase = (phaseId: string) => {
     const newExpanded = new Set(expandedPhases);
@@ -122,29 +180,6 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
       newExpanded.add(taskId);
     }
     setExpandedTasks(newExpanded);
-  };
-
-  // Reload data when user switches back to this tab/window
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        console.log('Tab became visible, refreshing all data (phases, tasks, subtasks)...');
-        mutatePhases();
-        mutateTasks();
-        mutateSubtasks();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [mutatePhases, mutateTasks, mutateSubtasks]);
-
-  // Removed status icons for cleaner UI
-  const getStatusIcon = (_status: string) => {
-    return null; // No icons displayed
   };
 
   const getStatusColor = (status: string) => {
@@ -171,252 +206,6 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
     }
   };
 
-  // Helper functions for tooltip
-  const showTooltip = (text: string, event: React.MouseEvent) => {
-    if (text.length > 30) { // Only show tooltip for long text
-      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-      
-      // Always position tooltip at the start of the table (fixed left position)
-      // Find the table container to get consistent left position
-      const tableContainer = document.querySelector('.bg-white.border.border-gray-200.rounded-lg');
-      const tableRect = tableContainer?.getBoundingClientRect();
-      
-      setTooltip({
-        visible: true,
-        text,
-        x: tableRect ? tableRect.left + 24 : 50, // Use table's left edge + padding, or fallback to 50px
-        y: rect.top - 8, // Position above the current element
-      });
-    }
-  };
-
-  const hideTooltip = () => {
-    setTooltip({ visible: false, text: '', x: 0, y: 0 });
-  };
-
-  // Render individual task/subtask item
-  const renderTaskItem = (
-    item: any, 
-    level: number, 
-    type: 'phase' | 'phase-task' | 'task' | 'subtask',
-    hasChildren: boolean = false,
-    isExpanded: boolean = false,
-    onToggle?: () => void
-  ) => {
-    // Create consistent indentation for name column
-    let paddingLeft = '0.75rem'; // Base padding for phases
-    
-    if (type === 'phase-task' || (type === 'task' && level === 1)) {
-      paddingLeft = '2rem'; // All tasks (both in phases and standalone) at same level
-    } else if (type === 'subtask') {
-      paddingLeft = '3.5rem'; // Subtasks indented further
-    }
-    
-    // Simplified expand/collapse icon logic - removed prefix emojis for cleaner UI
-    const hasExpandButton = type === 'phase' || (type === 'task' && hasChildren) || (type === 'phase-task' && hasChildren);
-    
-    const displayName = item.subject || item.name;
-    const status = item.status || 'Open';
-    const progress = item.progress || 0;
-
-    const handleExpandClick = (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (onToggle) {
-        onToggle();
-      }
-    };
-
-    // Handle double click for view details
-    const handleDoubleClick = (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      
-      if (type === 'phase' && onViewPhaseDetails) {
-        onViewPhaseDetails(item);
-      } else if ((type === 'task' || type === 'phase-task') && onViewTaskDetails) {
-        onViewTaskDetails(item);
-      } else if (type === 'subtask' && onViewSubTaskDetails) {
-        onViewSubTaskDetails(item);
-      }
-    };
-
-    // Handle single click for toggle (only for expandable items)
-    const handleSingleClick = (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      
-      if (hasChildren && onToggle) {
-        onToggle();
-      }
-    };
-
-    // Create background color based on type for better visual hierarchy
-    let backgroundClass = 'hover:bg-gray-50';
-    let borderClass = '';
-    
-    if (type === 'phase') {
-      // Phase có màu nền trắng, chỉ có hover effect
-      backgroundClass = 'bg-white hover:bg-gray-50';
-      borderClass = '';
-    } else if (type === 'task') {
-      // Task standalone có màu nền trắng, chỉ có hover effect
-      backgroundClass = 'bg-white hover:bg-gray-50';
-      borderClass = '';
-    } else if (type === 'phase-task') {
-      backgroundClass = 'bg-green-50/20 hover:bg-green-50';
-      borderClass = 'border-l-2 border-l-green-200';
-    } else if (type === 'subtask') {
-      backgroundClass = 'bg-yellow-50/20 hover:bg-yellow-50';
-      borderClass = 'border-l-2 border-l-yellow-200';
-    }
-
-    return (
-      <div 
-        key={`${type}-${item.name}`} 
-        className={`${backgroundClass} ${borderClass} transition-colors`}
-      >
-        <div 
-          className="grid grid-cols-12 gap-4 py-3 px-6 border-b border-gray-100 items-center cursor-pointer"
-          onClick={handleSingleClick}
-          onDoubleClick={handleDoubleClick}
-        >
-          {/* Task/Phase Name Column - Only this column gets indented */}
-          <div className="col-span-5 flex items-center" style={{ paddingLeft }}>
-            {/* Expand/Collapse Button */}
-            {hasExpandButton && (
-              <button
-                className="mr-2 p-1 hover:bg-gray-100 rounded transition-colors flex-shrink-0"
-                onClick={handleExpandClick}
-                type="button"
-                aria-label={isExpanded ? "Collapse" : "Expand"}
-              >
-                {isExpanded ? (
-                  <ChevronDown className="h-4 w-4 text-gray-600" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-gray-600" />
-                )}
-              </button>
-            )}
-            {/* Add placeholder space for items without expand button to align text */}
-            {!hasExpandButton && (
-              <div className="mr-2 p-1 flex-shrink-0 w-6 h-6"></div>
-            )}
-            {/* Status Icon (now removed for cleaner UI) */}
-            {getStatusIcon(status)}
-            <div className="ml-1 flex-1 min-w-0">
-              <div 
-                className={`font-medium truncate ${type === 'phase' ? 'text-blue-900 text-lg' : type === 'task' ? 'text-orange-900' : type === 'phase-task' ? 'text-green-900' : 'text-gray-700'}`}
-                onMouseEnter={(e) => showTooltip(displayName, e)}
-                onMouseLeave={hideTooltip}
-                title={displayName.length > 30 ? displayName : undefined}
-              >
-                {displayName}
-              </div>
-              {item.description && type === 'subtask' && (
-                <p 
-                  className="text-sm text-gray-500 mt-1 truncate"
-                  onMouseEnter={(e) => showTooltip(item.description, e)}
-                  onMouseLeave={hideTooltip}
-                  title={item.description.length > 50 ? item.description : undefined}
-                >
-                  {item.description}
-                </p>
-              )}
-              {item.details && type === 'phase' && (
-                <p 
-                  className="text-sm text-gray-600 mt-1 truncate"
-                  onMouseEnter={(e) => showTooltip(item.details, e)}
-                  onMouseLeave={hideTooltip}
-                  title={item.details.length > 50 ? item.details : undefined}
-                >
-                  {item.details}
-                </p>
-              )}
-            </div>
-          </div>
-          
-          {/* Status Column - Always aligned */}
-          <div className="col-span-2 text-center">
-            <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(status)}`}>
-              {status}
-            </span>
-          </div>
-          
-          {/* Priority Column - Always aligned */}
-          <div className="col-span-2 text-center">
-            {item.priority && (
-              <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(item.priority)}`}>
-                {item.priority}
-              </span>
-            )}
-          </div>
-          
-          {/* Progress Column - Always aligned, hidden for subtasks */}
-          <div className="col-span-3 flex items-center justify-start space-x-2">
-            {type !== 'subtask' && (
-              <>
-                <div className={`${type === 'phase' ? 'w-20' : 'w-16'} bg-gray-200 rounded-full h-2`}>
-                  <div
-                    className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${progress}%` }}
-                  ></div>
-                </div>
-                <span className="text-sm text-gray-600 w-12 text-left flex-shrink-0">{progress}%</span>
-              </>
-            )}
-            
-            {/* View Details buttons - positioned consistently for all types */}
-            <div className="ml-auto">
-              {type === 'phase' && onViewPhaseDetails && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onViewPhaseDetails(item);
-                  }}
-                  className="h-7 px-2 text-xs"
-                >
-                  View Details
-                </Button>
-              )}
-              {(type === 'task' || type === 'phase-task') && onViewTaskDetails && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onViewTaskDetails(item);
-                  }}
-                  className="h-7 px-2 text-xs"
-                >
-                  View Details
-                </Button>
-              )}
-              {type === 'subtask' && onViewSubTaskDetails && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onViewSubTaskDetails(item);
-                  }}
-                  className="h-7 px-2 text-xs"
-                >
-                  View Details
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
   if (phasesLoading || tasksLoading || subtasksLoading) {
     return (
       <div className="space-y-4">
@@ -428,197 +217,272 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
   }
 
   const projectPhases = phasesWithTasks.length > 0 ? phasesWithTasks : phasesList || [];
-  const projectTasks = tasks as any[] || [];
-  const projectSubtasks = subtasks as SubTask[] || [];
-
-  // Helper function to get subtasks for a task
-  const getTaskSubtasks = (taskName: string) => {
-    return projectSubtasks.filter(sub => sub.task === taskName);
-  };
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-xl font-semibold text-gray-900">Project Tasks & Phases</h3>
-        <div className="flex items-center gap-2">
-          <Button 
-            size="sm" 
-            variant="outline"
-            className="flex items-center gap-2"
-            onClick={() => setIsCreateTaskModalOpen(true)}
-          >
-            <Plus className="h-4 w-4" />
-            Add Task
-          </Button>
-          <Button 
-            size="sm" 
-            className="flex items-center gap-2"
-            onClick={() => setIsCreatePhaseModalOpen(true)}
-          >
-            <Plus className="h-4 w-4" />
-            Add Phase
-          </Button>
-        </div>
+        <h3 className="text-xl font-semibold text-gray-900">Project Phases</h3>
+        <Button 
+          size="sm" 
+          className="flex items-center gap-2"
+          onClick={() => setIsCreatePhaseModalOpen(true)}
+        >
+          <Plus className="h-4 w-4" />
+          Add Phase
+        </Button>
       </div>
 
-      {/* Task Tree */}
+      {/* Phase Tree */}
       <div className="bg-white border border-gray-200 rounded-lg">
         {/* Header Row */}
         <div className="bg-gray-50 px-6 py-3 border-b border-gray-200 grid grid-cols-12 gap-4 text-sm font-medium text-gray-700">
-          <div className="col-span-5">Task / Phase</div>
-          <div className="col-span-2 text-center">Status</div>
-          <div className="col-span-2 text-center">Priority</div>
-          <div className="col-span-3 text-left">Progress</div>
+          <div className="col-span-3">Phase / Task</div>
+          <div className="col-span-1 text-center">Status</div>
+          <div className="col-span-1 text-center">Priority</div>
+          <div className="col-span-1 text-center">Progress</div>
+          <div className="col-span-2 text-center">Assignee</div>
+          <div className="col-span-2 text-center">Start Date</div>
+          <div className="col-span-2 text-center">End Date</div>
         </div>
 
         <div className="divide-y divide-gray-100">
-          {/* Phases */}
           {projectPhases.map((phase: any) => {
             const isPhaseExpanded = expandedPhases.has(phase.name);
-            // Get tasks from the phase's tasks child table
             const phaseTaskList = phase.tasks || [];
-
+            
             return (
               <div key={phase.name}>
                 {/* Phase Row */}
-                {renderTaskItem(
-                  phase,
-                  0,
-                  'phase',
-                  phaseTaskList.length > 0,
-                  isPhaseExpanded,
-                  () => {
-                    togglePhase(phase.name);
-                  }
-                )}
+                <div 
+                  className="bg-white hover:bg-gray-50 transition-colors cursor-pointer"
+                  onClick={() => togglePhase(phase.name)}
+                  onDoubleClick={() => onViewPhaseDetails && onViewPhaseDetails(phase)}
+                >
+                  <div className="grid grid-cols-12 gap-4 py-3 px-6 border-b border-gray-100 items-center">
+                    {/* Phase Name Column */}
+                    <div className="col-span-3 flex items-center">
+                      {phaseTaskList.length > 0 && (
+                        <button
+                          className="mr-2 p-1 hover:bg-gray-100 rounded transition-colors flex-shrink-0"
+                          type="button"
+                          aria-label={isPhaseExpanded ? "Collapse" : "Expand"}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            togglePhase(phase.name);
+                          }}
+                        >
+                          {isPhaseExpanded ? (
+                            <ChevronDown className="h-4 w-4 text-gray-600" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-gray-600" />
+                          )}
+                        </button>
+                      )}
+                      {phaseTaskList.length === 0 && (
+                        <div className="mr-2 p-1 flex-shrink-0 w-6 h-6"></div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-blue-900 text-lg truncate">
+                          {phase.subject || phase.name}
+                        </div>
+                        {phase.details && (
+                          <p className="text-sm text-gray-600 mt-1 truncate">
+                            {phase.details}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    
+                    {/* Status Column */}
+                    <div className="col-span-1 text-center">
+                      <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(phase.status || 'Open')}`}>
+                        {phase.status || 'Open'}
+                      </span>
+                    </div>
+                    
+                    {/* Priority Column */}
+                    <div className="col-span-1 text-center">
+                      {phase.priority && (
+                        <span className={`px-1 py-1 text-xs font-semibold rounded-full ${getPriorityColor(phase.priority)}`}>
+                          {phase.priority}
+                        </span>
+                      )}
+                    </div>
+                    
+                    {/* Progress Column */}
+                    <div className="col-span-1 text-center">
+                      <div className="flex items-center justify-center">
+                        <div className="w-12 bg-gray-200 rounded-full h-2">
+                          <div 
+                            className="bg-blue-600 h-2 rounded-full transition-all duration-300" 
+                            style={{ width: `${phase.progress || 0}%` }}
+                          ></div>
+                        </div>
+                        <span className="ml-2 text-xs text-gray-600">
+                          {phase.progress || 0}%
+                        </span>
+                      </div>
+                    </div>
+                    
+                    {/* Assignee Column */}
+                    <div className="col-span-2 text-center text-sm text-gray-600">
+                      {getPhaseAssignee(phase.name) || '-'}
+                    </div>
+                    
+                    {/* Start Date Column */}
+                    <div className="col-span-2 text-center text-sm text-gray-600">
+                      {phase.start_date || '-'}
+                    </div>
+                    
+                    {/* End Date Column */}
+                    <div className="col-span-2 text-center text-sm text-gray-600">
+                      {phase.end_date || '-'}
+                    </div>
+                  </div>
+                </div>
 
                 {/* Phase Tasks */}
-                {isPhaseExpanded && phaseTaskList.map((phaseTask: any, index: number) => {
-                  // Find the actual task data
-                  const taskData = projectTasks.find((t: any) => t.name === phaseTask.task);
-                  const taskSubtasks = getTaskSubtasks(phaseTask.task);
-                  const hasSubtasks = taskSubtasks.length > 0;
-                  const isTaskExpanded = expandedTasks.has(phaseTask.task);
-                  
-                  if (!taskData) {
-                    // If task data not found, create a minimal display object
-                    const minimalTask = { name: phaseTask.task, subject: phaseTask.task, status: 'Open' };
-                    
-                    return (
-                      <div key={`phase-task-${index}`}>
-                        {renderTaskItem(
-                          minimalTask,
-                          1,
-                          'phase-task',
-                          hasSubtasks,
-                          isTaskExpanded,
-                          hasSubtasks ? () => {
-                            toggleTask(phaseTask.task);
-                          } : undefined
-                        )}
-                        
-                        {/* Subtasks for this phase task */}
-                        {isTaskExpanded && hasSubtasks && taskSubtasks.map((subtask: any, subIndex: number) => (
-                          <div key={`subtask-${subIndex}`}>
-                            {renderTaskItem(
-                              subtask,
-                              2,
-                              'subtask',
-                              false,
-                              false
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  }
-                  
-                  return (
-                    <div key={`phase-task-${index}`}>
-                      {renderTaskItem(
-                        taskData,
-                        1,
-                        'phase-task',
-                        hasSubtasks,
-                        isTaskExpanded,
-                        hasSubtasks ? () => {
-                          toggleTask(taskData.name);
-                        } : undefined
-                      )}
+                {isPhaseExpanded && phaseTaskList.length > 0 && (
+                  <div className="bg-green-50/20">
+                    {phaseTaskList.map((phaseTask: any, index: number) => {
+                      // Find the actual task data for better display
+                      const taskData = tasks?.find((t: any) => t.name === phaseTask.task);
+                      const displayTask = taskData || { 
+                        name: phaseTask.task, 
+                        subject: phaseTask.task, 
+                        status: 'Open' 
+                      };
                       
-                      {/* Subtasks for this phase task */}
-                      {isTaskExpanded && hasSubtasks && taskSubtasks.map((subtask: any, subIndex: number) => (
-                        <div key={`subtask-${subIndex}`}>
-                          {renderTaskItem(
-                            subtask,
-                            2,
-                            'subtask',
-                            false,
-                            false
+                      // Get subtasks for this task
+                      const taskSubtasks = subtasks?.filter((sub: any) => sub.task === phaseTask.task) || [];
+                      const hasSubtasks = taskSubtasks.length > 0;
+                      const isTaskExpanded = expandedTasks.has(phaseTask.task);
+                      
+                      return (
+                        <div key={`phase-task-${index}`}>
+                          {/* Phase Task Row */}
+                          <div 
+                            className="grid grid-cols-12 gap-4 py-3 px-12 border-b border-green-100 items-center hover:bg-green-50 cursor-pointer"
+                            onClick={() => hasSubtasks && toggleTask(phaseTask.task)}
+                            onDoubleClick={() => onViewTaskDetails && onViewTaskDetails(displayTask)}
+                          >
+                            <div className="col-span-3 flex items-center text-green-900">
+                              {hasSubtasks && (
+                                <button
+                                  className="mr-2 p-1 hover:bg-gray-100 rounded transition-colors flex-shrink-0"
+                                  type="button"
+                                  aria-label={isTaskExpanded ? "Collapse" : "Expand"}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleTask(phaseTask.task);
+                                  }}
+                                >
+                                  {isTaskExpanded ? (
+                                    <ChevronDown className="h-4 w-4 text-gray-600" />
+                                  ) : (
+                                    <ChevronRight className="h-4 w-4 text-gray-600" />
+                                  )}
+                                </button>
+                              )}
+                              {!hasSubtasks && (
+                                <div className="mr-2 p-1 flex-shrink-0 w-6 h-6"></div>
+                              )}
+                              <span className="truncate">
+                                {displayTask.subject || phaseTask.task}
+                              </span>
+                            </div>
+                            <div className="col-span-1 text-center">
+                              <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(displayTask.status || 'Open')}`}>
+                                {displayTask.status || 'Open'}
+                              </span>
+                            </div>
+                            <div className="col-span-1 text-center">
+                              {displayTask.priority && (
+                                <span className={`px-1 py-1 text-xs font-semibold rounded-full ${getPriorityColor(displayTask.priority)}`}>
+                                  {displayTask.priority}
+                                </span>
+                              )}
+                            </div>
+                            <div className="col-span-1 text-center">
+                              <div className="flex items-center justify-center">
+                                <div className="w-10 bg-gray-200 rounded-full h-1.5">
+                                  <div 
+                                    className="bg-green-600 h-1.5 rounded-full transition-all duration-300" 
+                                    style={{ width: `${displayTask.progress || 0}%` }}
+                                  ></div>
+                                </div>
+                                <span className="ml-1 text-xs text-gray-600">
+                                  {displayTask.progress || 0}%
+                                </span>
+                              </div>
+                            </div>
+                            <div className="col-span-2 text-center text-sm text-gray-600">
+                              {getTaskAssignee(phaseTask.task) || '-'}
+                            </div>
+                            <div className="col-span-2 text-center text-sm text-gray-600">
+                              {displayTask.exp_start_date || phaseTask.start_date || '-'}
+                            </div>
+                            <div className="col-span-2 text-center text-sm text-gray-600">
+                              {displayTask.exp_end_date || phaseTask.end_date || '-'}
+                            </div>
+                          </div>
+                          
+                          {/* Subtasks for this phase task */}
+                          {isTaskExpanded && hasSubtasks && (
+                            <div className="bg-yellow-50/20">
+                              {taskSubtasks.map((subtask: any, subIndex: number) => (
+                                <div 
+                                  key={`subtask-${subIndex}`}
+                                  className="grid grid-cols-12 gap-4 py-2 px-16 border-b border-yellow-100 items-center hover:bg-yellow-50 cursor-pointer"
+                                  onDoubleClick={() => {
+                                    if (onViewSubTaskDetails) {
+                                      onViewSubTaskDetails(subtask);
+                                    }
+                                  }}
+                                >
+                                  <div className="col-span-3 text-gray-700 text-sm truncate">
+                                    {subtask.subject}
+                                  </div>
+                                  <div className="col-span-1 text-center">
+                                    <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(subtask.status || 'Open')}`}>
+                                      {subtask.status || 'Open'}
+                                    </span>
+                                  </div>
+                                  <div className="col-span-1 text-center">
+                                    {/* Subtasks typically don't have priority */}
+                                  </div>
+                                  <div className="col-span-1 text-center">
+                                    <div className="flex items-center justify-center">
+                                      <div className="w-8 bg-gray-200 rounded-full h-1">
+                                        <div 
+                                          className="bg-yellow-600 h-1 rounded-full transition-all duration-300" 
+                                          style={{ width: `${subtask.progress || 0}%` }}
+                                        ></div>
+                                      </div>
+                                      <span className="ml-1 text-xs text-gray-600">
+                                        {subtask.progress || 0}%
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <div className="col-span-2 text-center text-sm text-gray-600">
+                                    {getSubtaskAssignee(subtask.name) || '-'}
+                                  </div>
+                                  <div className="col-span-2 text-center text-sm text-gray-600">
+                                    {subtask.start_date || '-'}
+                                  </div>
+                                  <div className="col-span-2 text-center text-sm text-gray-600">
+                                    {subtask.end_date || '-'}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
                           )}
                         </div>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-
-          {/* Separator if there are both phases and standalone tasks */}
-          {projectPhases.length > 0 && projectTasks.filter((task: any) => {
-            const isInPhase = projectPhases.some((phase: any) => 
-              phase.tasks?.some((phaseTask: any) => phaseTask.task === task.name)
-            );
-            return !isInPhase;
-          }).length > 0 && (
-            <div className="bg-gray-100 px-6 py-2 border-b border-gray-200">
-              <div className="text-sm font-medium text-gray-600 flex items-center">
-                <span className="mr-2">📝</span>
-                Standalone Tasks
-              </div>
-            </div>
-          )}
-
-          {/* Standalone Project Tasks (not in any phase) */}
-          {projectTasks.filter((task: any) => {
-            // Filter out tasks that are already in phases
-            const isInPhase = projectPhases.some((phase: any) => 
-              phase.tasks?.some((phaseTask: any) => phaseTask.task === task.name)
-            );
-            return !isInPhase;
-          }).map((task: any) => {
-            const isTaskExpanded = expandedTasks.has(task.name);
-            const taskSubtasks = getTaskSubtasks(task.name);
-            const hasSubtasks = taskSubtasks.length > 0;
-
-            return (
-              <div key={task.name}>
-                {/* Standalone Task Row - Set level to 1 to match phase-task level */}
-                {renderTaskItem(
-                  task,
-                  1,
-                  'task',
-                  hasSubtasks,
-                  isTaskExpanded,
-                  hasSubtasks ? () => {
-                    toggleTask(task.name);
-                  } : undefined
-                )}
-
-                {/* Subtasks for standalone task */}
-                {isTaskExpanded && hasSubtasks && taskSubtasks.map((subtask: any, subIndex: number) => (
-                  <div key={`standalone-subtask-${subIndex}`}>
-                    {renderTaskItem(
-                      subtask,
-                      2,
-                      'subtask',
-                      false,
-                      false
-                    )}
+                      );
+                    })}
                   </div>
-                ))}
+                )}
               </div>
             );
           })}
@@ -626,16 +490,13 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
       </div>
 
       {/* Empty State */}
-      {projectPhases.length === 0 && projectTasks.length === 0 && (
+      {projectPhases.length === 0 && (
         <div className="text-center py-12 bg-gray-50 rounded-lg">
           <div className="max-w-md mx-auto">
             <div className="text-gray-400 text-6xl mb-4">📋</div>
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No phases or tasks yet</h3>
-            <p className="text-gray-600 mb-6">Start organizing your project by creating phases and tasks.</p>
-            <div className="flex gap-3 justify-center">
-              <Button onClick={() => setIsCreatePhaseModalOpen(true)}>Create First Phase</Button>
-              <Button variant="outline" onClick={() => setIsCreateTaskModalOpen(true)}>Create Task</Button>
-            </div>
+            <h3 className="text-lg font-medium text-gray-900 mb-2">No phases yet</h3>
+            <p className="text-gray-600 mb-6">Start organizing your project by creating phases.</p>
+            <Button onClick={() => setIsCreatePhaseModalOpen(true)}>Create First Phase</Button>
           </div>
         </div>
       )}
@@ -647,11 +508,15 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
           <div className="text-sm text-blue-600">Total Phases</div>
         </div>
         <div className="bg-green-50 p-4 rounded-lg">
-          <div className="text-2xl font-bold text-green-600">{projectTasks.length}</div>
-          <div className="text-sm text-green-600">Total Tasks</div>
+          <div className="text-2xl font-bold text-green-600">
+            {projectPhases.reduce((acc, phase) => acc + (phase.tasks?.length || 0), 0)}
+          </div>
+          <div className="text-sm text-green-600">Total Phase Tasks</div>
         </div>
         <div className="bg-purple-50 p-4 rounded-lg">
-          <div className="text-2xl font-bold text-purple-600">{projectSubtasks.length}</div>
+          <div className="text-2xl font-bold text-purple-600">
+            {subtasks?.length || 0}
+          </div>
           <div className="text-sm text-purple-600">Total Subtasks</div>
         </div>
       </div>
@@ -663,40 +528,10 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
         projectName={projectName}
         onSuccess={() => {
           mutatePhases(); // Refresh phases data
-        }}
-      />
-
-      {/* Create Standalone Task Modal */}
-      <CreateStandaloneTask
-        isOpen={isCreateTaskModalOpen}
-        onClose={() => setIsCreateTaskModalOpen(false)}
-        projectName={projectName}
-        onSuccess={() => {
           mutateTasks(); // Refresh tasks data
+          mutateSubtasks(); // Refresh subtasks data
         }}
       />
-
-      {/* Tooltip */}
-      {tooltip.visible && (
-        <div 
-          className="fixed z-50 bg-gray-900 text-white text-sm px-4 py-2 rounded-lg shadow-xl pointer-events-none border border-gray-700"
-          style={{ 
-            left: tooltip.x, 
-            top: tooltip.y,
-            transform: 'translateY(-100%)',
-            maxWidth: '400px', // Reasonable max width
-            minWidth: '200px',
-            wordWrap: 'break-word'
-          }}
-        >
-          <div className="font-medium leading-relaxed">{tooltip.text}</div>
-          {/* Small arrow pointing down, positioned at the start */}
-          <div 
-            className="absolute top-full w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"
-            style={{ left: '20px' }}
-          ></div>
-        </div>
-      )}
     </div>
   );
 };

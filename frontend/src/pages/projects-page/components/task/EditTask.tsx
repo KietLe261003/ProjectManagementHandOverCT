@@ -24,6 +24,8 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   const { updateTaskProgressByStatus } = useTaskStatusProgressUpdate();
   const { currentUser } = useFrappeAuth();
   
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  
   // Fetch project users for assignment dropdown
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
   
@@ -87,6 +89,9 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
       // Find current assignment from existing ToDos
       const currentAssignment = existingToDos?.[0]?.allocated_to || '';
       
+      // Strip HTML tags from description
+      const cleanDescription = task.description ? task.description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() : '';
+      
       setFormData({
         subject: task.subject || '',
         status: task.status || 'Open',
@@ -94,7 +99,7 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         exp_start_date: task.exp_start_date ? task.exp_start_date.split(' ')[0] : '',
         exp_end_date: task.exp_end_date ? task.exp_end_date.split(' ')[0] : '',
         progress: task.progress || 0,
-        description: task.description || '',
+        description: cleanDescription,
         assign_to: currentAssignment,
       });
     }
@@ -147,27 +152,23 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
       }
     }
 
+    setIsSubmitting(true);
     try {
       // Determine what type of progress update to use
       const isProgressManuallyChanged = formData.progress !== (task.progress || 0);
       const isStatusChanged = formData.status !== task.status;
       
-      // Case 1: Task has subtasks and user manually changes progress
+      // Always update the basic task data first (including description)
+      await updateTask(task.name, formData);
+      
+      // Then handle special progress logic if needed
       if (hasSubtasks && isProgressManuallyChanged) {
         // Validate progress update (only assignee can manually change progress)
         await updateTaskProgress(task.name, formData.progress);
       }
-      
-      // Case 2: Task status changed by Project Leader/Manager 
       else if (isStatusChanged && (formData.status === 'Completed' || formData.status === 'Cancelled')) {
         // Update progress based on status
         await updateTaskProgressByStatus(task.name, formData.status);
-      }
-      
-      // Case 3: Normal task update (no special progress logic needed)
-      else {
-        // Update the task using TaskService
-        await updateTask(task.name, formData);
       }
 
       // Handle assignment changes
@@ -220,12 +221,17 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
       toast.error("Failed to update task", {
         description: errorMessage,
       });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleCancel = () => {
     if (task) {
       const currentAssignment = existingToDos?.[0]?.allocated_to || '';
+      
+      // Strip HTML tags from description
+      const cleanDescription = task.description ? task.description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() : '';
       
       setFormData({
         subject: task.subject || '',
@@ -234,7 +240,7 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         exp_start_date: task.exp_start_date ? task.exp_start_date.split(' ')[0] : '',
         exp_end_date: task.exp_end_date ? task.exp_end_date.split(' ')[0] : '',
         progress: task.progress || 0,
-        description: task.description || '',
+        description: cleanDescription,
         assign_to: currentAssignment,
       });
     }
@@ -248,7 +254,17 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
           <DialogTitle>Edit Task</DialogTitle>
         </DialogHeader>
         
-        <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Loading overlay */}
+        {isSubmitting && (
+          <div className="absolute inset-0 bg-white/80 flex items-center justify-center z-50 rounded-lg">
+            <div className="flex flex-col items-center gap-3">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+              <p className="text-sm text-gray-600">Updating task...</p>
+            </div>
+          </div>
+        )}
+        
+        <form onSubmit={handleSubmit} className={`space-y-4${isSubmitting ? ' pointer-events-none' : ''}`}>
           {/* Subject */}
           <div className="space-y-2">
             <Label htmlFor="subject">Subject *</Label>
@@ -275,15 +291,9 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
                 <option value="Working">Working</option>
                 <option value="Pending Review">Pending Review</option>
                 <option value="Overdue">Overdue</option>
-                <option value="Template">Template</option>
-                {canMarkAsCompleted() && <option value="Completed">Completed</option>}
+                <option value="Completed">Completed</option>
                 <option value="Cancelled">Cancelled</option>
               </select>
-              {!canMarkAsCompleted() && (
-                <span className="text-xs text-amber-600">
-                  You don't have permission to mark Completed
-                </span>
-              )}
             </div>
 
             <div className="space-y-2">
@@ -419,8 +429,8 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
             <Button type="button" variant="outline" onClick={handleCancel}>
               Cancel
             </Button>
-            <Button type="submit" disabled={updateLoading}>
-              {updateLoading 
+            <Button type="submit" disabled={isSubmitting || updateLoading}>
+              {isSubmitting || updateLoading 
                 ? 'Updating...' 
                 : 'Update Task'
               }

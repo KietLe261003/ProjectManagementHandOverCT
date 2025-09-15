@@ -1,6 +1,7 @@
 import React from "react";
 import { useUserAssignedTasks} from "../../services";
 import { useTeamData } from "../../hooks/useTeamData";
+import { useUserRoles } from "../../hooks/useUserRoles";
 import type { TaskItem } from "@/types";
 import EditTaskModal from "./components/EditTaskModal";
 import "./TasksPage.css";
@@ -23,7 +24,7 @@ export const TasksPage: React.FC = () => {
   const [selectedMember, setSelectedMember] = React.useState<string | null>(
     null
   );
-  const isAdmin = useFrappeAuth().currentUser === "Administrator";
+  
   // Modal state for editing tasks/subtasks
   const [editModalOpen, setEditModalOpen] = React.useState(false);
   const [selectedTaskForEdit, setSelectedTaskForEdit] =
@@ -31,6 +32,14 @@ export const TasksPage: React.FC = () => {
 
   // Fetch user's assigned tasks and subtasks
   const { tasks, subTasks, isLoading, error, mutate, currentUser } = useUserAssignedTasks();
+  
+  // Get current user and check their roles
+  const { currentUser: authUser } = useFrappeAuth();
+  const { hasProjectsManager, isAdministrator } = useUserRoles();
+  console.log("User Roles:", { hasProjectsManager, isAdministrator });
+  const isAdmin = authUser === "Administrator" || isAdministrator;
+  const isProjectsManager = hasProjectsManager;
+  
   // Fetch user's role in the team
   const { data: teams } = useFrappeGetDocList<Team>('Team',{
     filters: [["teamlead", "=", currentUser || '']]
@@ -38,12 +47,12 @@ export const TasksPage: React.FC = () => {
   const role = teams && teams.length > 0 ? "Leader" : "Member";
   // Set initial view based on user role
   React.useEffect(() => {
-    if (isAdmin) {
+    if (isAdmin || isProjectsManager) {
       setCurrentView("admin");
     } else if (role === "Leader") {
       setCurrentView("leader");
     }
-  }, [role, isAdmin]);
+  }, [role, isAdmin, isProjectsManager]);
   // Transform tasks and subtasks to match the expected TaskItem structure
   const transformedTasks = React.useMemo((): TaskItem[] => {
     const taskItems: TaskItem[] = [];
@@ -115,7 +124,7 @@ export const TasksPage: React.FC = () => {
 
   // Prepare members data for admin view
   const adminMembersData = React.useMemo(() => {
-    if (!isAdmin || !allUsers) return teamMembersData;
+    if (!(isAdmin || isProjectsManager) || !allUsers) return teamMembersData;
     
     return allUsers.map(user => ({
       id: user.name,
@@ -126,7 +135,7 @@ export const TasksPage: React.FC = () => {
       tasks: [],
       user: user
     }));
-  }, [isAdmin, allUsers, teamMembersData]);
+  }, [isAdmin, isProjectsManager, allUsers, teamMembersData]);
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -205,7 +214,7 @@ export const TasksPage: React.FC = () => {
           )}
 
           {/* GIAO DIỆN ADMIN */}
-          {currentView === 'admin' && isAdmin && (
+          {currentView === 'admin' && (isAdmin || isProjectsManager) && (
             <AdminTasksView
               teamDataError={teamDataError}
               teamMembersData={adminMembersData}

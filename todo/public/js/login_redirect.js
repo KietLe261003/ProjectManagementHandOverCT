@@ -9,17 +9,104 @@
     
     console.log('Access control script loaded for:', window.location.pathname);
     
+    // Function to check role via API (most reliable method)
+    function checkRoleViaAPI(roleName, callback) {
+        // Use the enhanced session validation endpoint for consistency
+        fetch('/api/method/todo.auth_api.validate_session_consistency', {
+            method: 'GET',
+            credentials: 'include',
+            cache: 'no-cache',
+            headers: {
+                'Accept': 'application/json',
+                'Cache-Control': 'no-cache, no-store, must-revalidate',
+                'Pragma': 'no-cache'
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.message && data.message.valid) {
+                const userRoles = data.message.roles || [];
+                const hasRole = userRoles.includes(roleName);
+                const isAdmin = data.message.is_administrator || false;
+                console.log('Session validation - User:', data.message.user, 'Session ID:', data.message.session_id);
+                console.log('Roles:', userRoles, 'Has role:', hasRole, 'Is Admin:', isAdmin);
+                callback(hasRole, isAdmin, data.message.user);
+            } else {
+                console.log('Session validation failed:', data.message ? data.message.reason : 'Unknown error');
+                callback(false, false, null);
+            }
+        })
+        .catch(error => {
+            console.error('Session validation error:', error);
+            // Fallback to the original role check API
+            fetch('/api/method/todo.api.get_current_user_roles', {
+                method: 'GET',
+                credentials: 'include',
+                cache: 'no-cache',
+                headers: {
+                    'Accept': 'application/json',
+                    'Cache-Control': 'no-cache, no-store, must-revalidate',
+                    'Pragma': 'no-cache'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.message && data.message.success) {
+                    const userRoles = data.message.roles || [];
+                    const hasRole = userRoles.includes(roleName);
+                    const isAdmin = data.message.is_administrator || false;
+                    console.log('Fallback API Role check - User:', data.message.user, 'Roles:', userRoles);
+                    callback(hasRole, isAdmin, data.message.user);
+                } else {
+                    callback(false, false, null);
+                }
+            })
+            .catch(fallbackError => {
+                console.error('Fallback role check also failed:', fallbackError);
+                callback(false, false, null);
+            });
+        });
+    }
+    
+    // Function to check if user has specific role (with multiple fallbacks)
+    function hasRole(roleName, callback) {
+        try {
+            // Primary: Always use API for consistency across browser instances
+            checkRoleViaAPI(roleName, callback);
+        } catch (error) {
+            console.error('Error checking user role:', error);
+            callback(false, false, null);
+        }
+    }
+    
     // Function to check user permissions
     function checkUserPermissions() {
         try {
-            // Check if frappe and session are available
-            if (typeof frappe !== 'undefined' && frappe.session && frappe.session.user) {
-                const user = frappe.session.user;
-                console.log('Current user:', user);
+            console.log('Starting permission check...');
+            
+            // Always use API-based role checking for consistency
+            hasRole('Projects Manager', function(hasProjectsManager, isAdmin, user) {
+                console.log('Permission check result:', {
+                    user: user,
+                    hasProjectsManager: hasProjectsManager,
+                    isAdmin: isAdmin
+                });
+                
+                if (!user || user === 'Guest') {
+                    console.log('No valid user session, redirecting to login...');
+                    window.location.replace('/login?redirect-to=' + encodeURIComponent(window.location.pathname));
+                    return;
+                }
                 
                 // Allow Administrator to access /app
-                if (user === 'Administrator') {
-                    console.log('Administrator access granted');
+                if (isAdmin) {
+                    console.log('Administrator access granted for:', user);
+                    return;
+                }
+                
+                // Allow users with Projects Manager role to access /app
+                if (hasProjectsManager) {
+                    console.log('Projects Manager access granted for:', user);
                     return;
                 }
                 
@@ -36,8 +123,9 @@
                             <div style="text-align: center; padding: 20px;">
                                 <h2 style="color: #e74c3c; margin-bottom: 10px;">⚠️ Truy cập bị từ chối</h2>
                                 <p style="color: #666; margin-bottom: 15px;">Bạn không có quyền truy cập trang này.</p>
-                                <p style="color: #666; margin-bottom: 20px;">Chỉ Administrator mới được phép truy cập.</p>
+                                <p style="color: #666; margin-bottom: 20px;">Chỉ Administrator hoặc Projects Manager mới được phép truy cập.</p>
                                 <p style="color: #3498db;">Đang chuyển hướng về Todo App...</p>
+                                <p style="color: #999; font-size: 12px;">User: ${user}</p>
                             </div>
                         </div>
                     `;
@@ -48,17 +136,12 @@
                 setTimeout(function() {
                     window.location.replace('/todo');
                 }, 2000);
-                
-                return;
-            }
-            
-            // If session not ready, try again
-            setTimeout(checkUserPermissions, 200);
+            });
             
         } catch (error) {
             console.error('Error checking user permissions:', error);
             // Try again on error
-            setTimeout(checkUserPermissions, 500);
+            setTimeout(checkUserPermissions, 1000);
         }
     }
     
