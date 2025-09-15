@@ -1,4 +1,4 @@
-
+# Delete cache
 # app_new/.gitlab-ci.yml
 workflow:
   rules:
