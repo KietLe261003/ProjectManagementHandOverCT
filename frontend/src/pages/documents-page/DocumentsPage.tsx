@@ -11,6 +11,8 @@ import type { Project } from '@/types/Projects/Project';
 import type { Phase } from '@/types';
 import type { Task } from '@/types';
 import { mockProjectDocuments } from '@/data/mockProjectDocuments';
+import { useUserRoles } from '@/hooks/useUserRoles';
+import { useUserProjects } from '@/services';
 import {
   TemplateProjectTable,
   NavigationBreadcrumb,
@@ -42,7 +44,31 @@ interface BreadcrumbItem {
 type ViewType = 'teams' | 'projects' | 'phases' | 'tasks' | 'files' | 'project-detail';
 
 export const DocumentsPage: React.FC = () => {
-  const [currentView, setCurrentView] = useState<ViewType>('teams');
+  // Get current user first to determine initial view
+  const { currentUser } = useFrappeAuth();
+
+  // Get current user roles and check permissions
+  const { hasProjectsManager, isAdministrator } = useUserRoles();
+
+  // Determine user role for documents
+  const isProjectManager = currentUser === "Administrator" || isAdministrator || hasProjectsManager;
+  
+  // Get user's team leadership status
+  const { data: leaderTeams } = useFrappeGetDocList<Team>('Team', {
+    filters: [["teamlead", "=", currentUser || '']],
+    fields: ['name', 'team'],
+    limit: 0
+  });
+  const userLeaderTeams = leaderTeams?.map(team => team.name) || [];
+  const isTeamLeader = userLeaderTeams.length > 0;
+  
+  // Determine initial view based on user role
+  const getInitialView = (): ViewType => {
+    if (isProjectManager || isTeamLeader) return 'teams';
+    return 'projects'; // Members start with projects view
+  };
+  
+  const [currentView, setCurrentView] = useState<ViewType>(getInitialView());
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
   // const [selectedPhase, setSelectedPhase] = useState<string | null>(null);
@@ -52,8 +78,52 @@ export const DocumentsPage: React.FC = () => {
   const [documentStatuses, setDocumentStatuses] = useState<Record<string, string>>({});
   const [expandedStages, setExpandedStages] = useState<Set<string>>(new Set());
 
-  // Get current user
-  const { currentUser } = useFrappeAuth();
+  // Determine current user's document role
+  const getCurrentUserDocumentRole = (): 'project-manager' | 'team-leader' | 'team-member' => {
+    if (isProjectManager) return 'project-manager';
+    if (userLeaderTeams.length > 0) return 'team-leader';
+    return 'team-member';
+  };
+  
+  const currentUserRole = getCurrentUserDocumentRole();
+
+  // Use centralized project service for member's projects (like ProjectsPage)
+  const { data: userProjects = [], isLoading: isLoadingUserProjects, error: userProjectsError } = useUserProjects();
+
+  // Helper function to check permissions
+  const canEditDocuments = useCallback((): boolean => {
+    // Team Leaders now have same permissions as Project Managers
+    return currentUserRole === 'project-manager' || currentUserRole === 'team-leader';
+  }, [currentUserRole]);
+
+  const canViewAllTeams = useCallback((): boolean => {
+    return currentUserRole === 'project-manager';
+  }, [currentUserRole]);
+
+  const canApproveDocuments = useCallback((): boolean => {
+    // Team Leaders can approve documents same as Project Managers
+    return currentUserRole === 'project-manager' || currentUserRole === 'team-leader';
+  }, [currentUserRole]);
+
+  const canUploadFiles = useCallback((): boolean => {
+    // All users (project-manager, team-leader, team-member) can upload files
+    return currentUserRole === 'project-manager' || currentUserRole === 'team-leader' || currentUserRole === 'team-member';
+  }, [currentUserRole]);
+
+  // Helper function to check if user can edit/delete a specific file based on new permission rules
+  const canManageFile = useCallback((file: FileAttachment): boolean => {
+    // Project Manager and Team Leader can manage all files
+    if (currentUserRole === 'project-manager' || currentUserRole === 'team-leader') {
+      return true;
+    }
+    
+    // Team Member can only manage files they uploaded themselves
+    if (currentUserRole === 'team-member') {
+      return file.owner === currentUser;
+    }
+    
+    return false;
+  }, [currentUserRole, currentUser]);
 
   // Helper function to get status colors and styles
   const getStatusStyles = (status: string) => {
@@ -85,7 +155,6 @@ export const DocumentsPage: React.FC = () => {
     limit: 0,
   });
   
-  console.log('Fetched team members from table:', teamMembersFromTable);
   // Also try the wildcard approach for teams
   const { data: teamsWithMembers } = useFrappeGetDocList<Team>('Team', {
     fields: ['*'], // Get all fields including child tables
@@ -97,12 +166,6 @@ export const DocumentsPage: React.FC = () => {
   const { data: sampleTeamDoc } = useFrappeGetDoc<Team>('Team', firstTeamName, {
     enabled: !!firstTeamName
   });
-
-  // Additional debug logging for API responses
-  React.useEffect(() => {
-    console.log('Teams:', teams);
-    console.log('Team Members:', teamMembersFromTable);
-  }, [teams, teamMembersFromTable]);
 
   // Extract team members from multiple data sources
   const teamMembers = useMemo(() => {
@@ -169,21 +232,8 @@ export const DocumentsPage: React.FC = () => {
     return allMembers;
   }, [teams, teamMembersFromTable, teamsWithMembers, sampleTeamDoc]);
 
-  // Debug logging
-  React.useEffect(() => {
-    console.log('Current User:', currentUser);
-    console.log('Final Extracted Team Members:', teamMembers);
-    
-    if (teamMembers && currentUser) {
-      const userMemberships = teamMembers.filter(member => member.user === currentUser);
-      console.log('User Memberships:', userMemberships);
-      
-      const userTeamNames = userMemberships.map(member => member.parent);
-      console.log('User Team Names:', userTeamNames);
-    }
-  }, [currentUser, teamMembers]);
 
-  // Get teams that current user belongs to
+  // Get teams that current user belongs to (for future use)
   const userTeams = useMemo(() => {
     if (!teamMembers || !currentUser) return [];
     return teamMembers
@@ -191,10 +241,10 @@ export const DocumentsPage: React.FC = () => {
       .map(member => member.parent);
   }, [teamMembers, currentUser]);
 
-  // Comprehensive function to check if user has access to a team
+  // Comprehensive function to check if user has access to a team with enhanced role checking
   const hasTeamAccess = useCallback((teamName: string): boolean => {
-    // Administrator has access to all teams
-    if (currentUser === 'Administrator') {
+    // Project Manager (Administrator or has Projects Manager role) has access to all teams
+    if (isProjectManager) {
       return true;
     }
     
@@ -203,44 +253,55 @@ export const DocumentsPage: React.FC = () => {
       return false;
     }
     
+    // Check if user is a team leader of this team
+    if (userLeaderTeams.includes(teamName)) {
+      return true;
+    }
+    
     // Check if user is a member of the team
     const isMember = teamMembers?.some(member => 
       member.user === currentUser && member.parent === teamName
     );
     
     return !!isMember;
-  }, [currentUser, teamMembers]);
+  }, [currentUser, teamMembers, isProjectManager, userLeaderTeams]);
 
-  // Get user's role in a specific team
-  const getUserRoleInTeam = useCallback((teamName: string): "Leader" | "Member" | null => {
+  // Get user's role in a specific team with enhanced role checking
+  const getUserRoleInTeam = useCallback((teamName: string): "project-manager" | "team-leader" | "team-member" | null => {
     if (!hasTeamAccess(teamName)) return null;
     
-    // For Administrator, always return as Leader
-    if (currentUser === 'Administrator') return "Leader";
+    // Project Manager role (highest priority)
+    if (isProjectManager) return "project-manager";
+    
+    // Team Leader role
+    if (userLeaderTeams.includes(teamName)) return "team-leader";
     
     // Find user's role in the team
     const teamMember = teamMembers?.find(member => 
       member.user === currentUser && member.parent === teamName
     );
     
-    return teamMember?.role || null;
-  }, [hasTeamAccess, currentUser, teamMembers]);
+    // If user is a team member, return team-member
+    if (teamMember) return "team-member";
+    
+    return null;
+  }, [hasTeamAccess, currentUser, teamMembers, isProjectManager, userLeaderTeams]);
 
-  // Filter teams based on user membership with enhanced security
+  // Filter teams based on user role and permissions
   const filteredTeams = useMemo(() => {
     if (!teams || !currentUser) {
       return [];
     }
     
-    // Admin can see all teams
-    if (currentUser === 'Administrator') {
+    // Project Manager can see all teams
+    if (currentUserRole === 'project-manager') {
       return teams;
     }
     
-    // Regular users can only see teams they are members of
+    // Team Leaders and Members can only see teams they have access to
     const accessibleTeams = teams.filter(team => hasTeamAccess(team.name));
     return accessibleTeams;
-  }, [teams, currentUser, hasTeamAccess]);
+  }, [teams, currentUser, hasTeamAccess, currentUserRole]);
 
   const { data: projects } = useFrappeGetDocList<Project>('Project', {
     fields: ['name', 'project_name', 'owner', 'team', 'project_template'],
@@ -254,11 +315,12 @@ export const DocumentsPage: React.FC = () => {
     filters: selectedProject ? [['project', '=', selectedProject]] : undefined,
   });
 
-  const { data: tasks } = useFrappeGetDocList<Task>('Task', {
-    fields: ['name', 'subject', 'project', 'parent', 'progress', 'status'],
-    limit: 0,
-    filters: undefined, // selectedPhase ? [['parent', '=', selectedPhase]] : undefined,
-  });
+  // Tasks data (for future use)
+  // const { data: tasks } = useFrappeGetDocList<Task>('Task', {
+  //   fields: ['name', 'subject', 'project', 'parent', 'progress', 'status'],
+  //   limit: 0,
+  //   filters: undefined, // selectedPhase ? [['parent', '=', selectedPhase]] : undefined,
+  // });
 
   const { data: fileAttachments, mutate: mutateFileAttachments } = useFrappeGetDocList<FileAttachment>('File', {
     fields: ['name', 'file_name', 'file_url', 'file_size', 'is_private', 'attached_to_doctype', 'attached_to_name', 'creation', 'owner', 'modified'],
@@ -299,19 +361,28 @@ export const DocumentsPage: React.FC = () => {
   };
 
   const navigateToProjectDetail = (projectName: string, projectDisplayName: string) => {
-    // Additional check: verify project belongs to accessible team
-    const project = projects?.find(p => p.name === projectName);
-    
-    // Check if project exists
-    if (!project) {
-      alert('Dự án không tồn tại hoặc đã bị xóa.');
-      return;
-    }
-    
-    // Check if user has access to the project's team
-    if (project.team && !hasTeamAccess(project.team)) {
-      alert('Bạn không có quyền truy cập dự án này. Chỉ các thành viên của team có thể xem tài liệu dự án.');
-      return;
+    // For team members, check if they have access via userProjects (project_user table)
+    if (currentUserRole === 'team-member') {
+      const hasProjectAccess = userProjects?.some(p => p.name === projectName);
+      if (!hasProjectAccess) {
+        alert('Bạn không có quyền truy cập dự án này. Chỉ các thành viên được phân công vào dự án mới có thể xem tài liệu.');
+        return;
+      }
+    } else {
+      // For project managers and team leaders, use the old team-based logic
+      const project = projects?.find(p => p.name === projectName);
+      
+      // Check if project exists
+      if (!project) {
+        alert('Dự án không tồn tại hoặc đã bị xóa.');
+        return;
+      }
+      
+      // Check if user has access to the project's team
+      if (project.team && !hasTeamAccess(project.team)) {
+        alert('Bạn không có quyền truy cập dự án này. Chỉ các thành viên của team có thể xem tài liệu dự án.');
+        return;
+      }
     }
     
     setSelectedProject(projectName);
@@ -338,64 +409,15 @@ export const DocumentsPage: React.FC = () => {
     }
   };
 
-  // File helper functions
-  const getFileIcon = (file: FileAttachment) => {
-    const extension = file.file_name?.split('.').pop()?.toLowerCase();
-    
-    // Kiểm tra nếu là link
-    if (isLinkAttachment(file)) {
-      return <ExternalLink className="h-5 w-5 text-blue-500" />;
-    }
-
-    // Kiểm tra nếu là file ảnh
-    const imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'];
-    if (extension && imageExtensions.includes(extension)) {
-      return <Image className="h-5 w-5 text-purple-500" />;
-    }
-
-    // Các loại file khác
-    switch (extension) {
-      case 'pdf':
-        return <FileText className="h-5 w-5 text-red-500" />;
-      case 'doc':
-      case 'docx':
-        return <FileText className="h-5 w-5 text-blue-600" />;
-      case 'xls':
-      case 'xlsx':
-        return <FileText className="h-5 w-5 text-green-600" />;
-      case 'ppt':
-      case 'pptx':
-        return <FileText className="h-5 w-5 text-orange-600" />;
-      case 'txt':
-        return <FileText className="h-5 w-5 text-gray-600" />;
-      case 'zip':
-      case 'rar':
-      case '7z':
-        return <FileText className="h-5 w-5 text-yellow-600" />;
-      default:
-        return <FileText className="h-5 w-5 text-gray-500" />;
-    }
-  };
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
-
-  const isLinkAttachment = (file: FileAttachment) => {
-    // Link sẽ có URL bắt đầu bằng http:// hoặc https://
-    return file.file_url && (
-      file.file_url.startsWith('http://') || 
-      file.file_url.startsWith('https://') ||
-      file.file_url.startsWith('www.')
-    );
-  };
-
   // Document management functions
   const updateDocumentStatus = (docId: string, status: string) => {
+    // Only prevent team members from approving documents, but allow other status changes
+    if (currentUserRole === 'team-member' && status === 'approved') {
+      console.warn('Team members cannot approve documents');
+      alert('Bạn không có quyền duyệt tài liệu. Chỉ Project Manager và Team Leader mới có thể duyệt.');
+      return;
+    }
+    
     setDocumentStatuses(prev => ({
       ...prev,
       [docId]: status
@@ -408,6 +430,18 @@ export const DocumentsPage: React.FC = () => {
   };
 
   const handleDeleteFile = async (file: FileAttachment) => {
+    // Check permission before deletion using updated permission logic
+    if (!canManageFile(file)) {
+      let message = 'Bạn không có quyền xóa file này.';
+      
+      if (currentUserRole === 'team-member') {
+        message = 'Team Member chỉ có thể xóa file do chính mình upload.';
+      }
+      
+      alert(message);
+      return;
+    }
+    
     try {
       await deleteFileDoc('File', file.name);
       // Refresh only the file attachments data instead of reloading the page
@@ -451,7 +485,7 @@ export const DocumentsPage: React.FC = () => {
     });
     
     return stats;
-  }, [filteredTeams, projects, fileAttachments, hasTeamAccess]);
+  }, [filteredTeams, projects, fileAttachments, hasTeamAccess, currentUserRole]);
 
   // Get phase document stats for template projects
   const getPhaseDocumentStats = (phase: Phase) => {
@@ -521,17 +555,22 @@ export const DocumentsPage: React.FC = () => {
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Quản lý Tài liệu</h1>
           <p className="text-gray-600 mt-2">
-            Quản lý và theo dõi tài liệu theo team và dự án. 
-            <span className="text-blue-600 font-medium"> Chỉ các thành viên của team mới có thể truy cập tài liệu.</span>
+            Quản lý và theo dõi tài liệu theo team và dự án với phân quyền rõ ràng.
           </p>
           {currentUser && currentUser !== 'Guest' && (
             <div className="mt-2 text-sm text-gray-500">
               Đăng nhập với tài khoản: <span className="font-medium text-gray-700">{currentUser}</span>
-              {currentUser === 'Administrator' && (
-                <span className="ml-2 inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                  Quản trị viên - Có thể xem tất cả team
-                </span>
-              )}
+              <span className={`ml-2 inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                currentUserRole === 'project-manager' 
+                  ? 'bg-red-100 text-red-800' 
+                  : currentUserRole === 'team-leader'
+                  ? 'bg-green-100 text-green-800' 
+                  : 'bg-blue-100 text-blue-800'
+              }`}>
+                {currentUserRole === 'project-manager' ? 'Project Manager' : 
+                 currentUserRole === 'team-leader' ? 'Team Leader' : 
+                 'Team Member'}
+              </span>
             </div>
           )}
         </div>
@@ -541,7 +580,11 @@ export const DocumentsPage: React.FC = () => {
       {breadcrumbs.length > 0 && (
         <NavigationBreadcrumb
           items={[
-            { label: 'Teams', onClick: () => { setCurrentView('teams'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } },
+            // Only show Teams navigation for project managers and team leaders
+            ...(currentUserRole !== 'team-member' 
+              ? [{ label: 'Teams', onClick: () => { setCurrentView('teams'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } }]
+              : [{ label: 'Projects', onClick: () => { setCurrentView('projects'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } }]
+            ),
             ...breadcrumbs.map(item => ({ label: item.name }))
           ]}
           onBack={goBack}
@@ -559,13 +602,13 @@ export const DocumentsPage: React.FC = () => {
             currentView === 'project-detail' ? 'Tìm kiếm giai đoạn...' :
             'Tìm kiếm...'
           }
-          showUploadButton={currentView === 'project-detail'}
+          showUploadButton={currentView === 'project-detail' && canUploadFiles()}
           onUpload={() => {/* Implement upload logic */}}
         />
       </div>
 
       {/* Summary Statistics */}
-      {currentView === 'teams' && (
+      {currentView === 'teams' && currentUserRole !== 'team-member' && (
         <SummaryStatistics
           filters={[]}
         />
@@ -573,8 +616,8 @@ export const DocumentsPage: React.FC = () => {
 
       {/* Main Content */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-        {/* Teams View */}
-        {currentView === 'teams' && (
+        {/* Teams View - Only for project managers and team leaders */}
+        {currentView === 'teams' && currentUserRole !== 'team-member' && (
           <div className="p-6">
             <h2 className="text-xl font-semibold text-gray-900 mb-6">Danh sách Team</h2>
             
@@ -597,15 +640,6 @@ export const DocumentsPage: React.FC = () => {
                           <div className="flex-1">
                             <h3 className="text-base font-semibold text-gray-900 mb-1">{team.team || team.name}</h3>
                             <div className="flex items-center gap-2 mb-2">
-                              {userRole && (
-                                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                                  userRole === 'Leader' 
-                                    ? 'bg-green-100 text-green-800' 
-                                    : 'bg-blue-100 text-blue-800'
-                                }`}>
-                                  {userRole === 'Leader' ? 'Trưởng nhóm' : 'Thành viên'}
-                                </span>
-                              )}
                               {team.department && (
                                 <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
                                   {team.department}
@@ -653,54 +687,103 @@ export const DocumentsPage: React.FC = () => {
         {currentView === 'projects' && (
           <div className="p-6">
             <h2 className="text-xl font-semibold text-gray-900 mb-6">
-              Dự án của team {breadcrumbs[0]?.name}
+              {currentUserRole === 'team-member' 
+                ? 'Dự án được phân công'
+                : `Dự án của team ${breadcrumbs[0]?.name}`
+              }
             </h2>
             
-            {projects && projects.length > 0 ? (
-              <div className="space-y-2">
-                {projects
-                  .filter(project => project.team === selectedTeam) // Only show projects from selected team
-                  .filter(project => 
-                    !searchTerm || project.project_name.toLowerCase().includes(searchTerm.toLowerCase())
-                  )
-                  .map((project) => (
-                    <div 
-                      key={project.name}
-                      onClick={() => navigateToProjectDetail(project.name, project.project_name)}
-                      className="border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-gray-50 transition-colors duration-200"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4">
-                          <FolderOpen className="h-5 w-5 text-green-600" />
-                          <div>
-                            <h3 className="text-lg font-semibold text-gray-900">{project.project_name}</h3>
-                            <div className="flex items-center gap-4 text-sm text-gray-600">
-                              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                {project.project_template ? 'SCP' : 'Công việc'}
-                              </span>
-                              <div className="flex items-center gap-1">
-                                <User className="h-4 w-4" />
-                                <span>{project.owner}</span>
+            {/* Show different project lists based on user role */}
+            {currentUserRole === 'team-member' ? (
+              // For members: show their assigned projects from userProjects
+              userProjects && userProjects.length > 0 ? (
+                <div className="space-y-2">
+                  {userProjects
+                    .filter(project => 
+                      !searchTerm || project.project_name.toLowerCase().includes(searchTerm.toLowerCase())
+                    )
+                    .map((project) => (
+                      <div 
+                        key={project.name}
+                        onClick={() => navigateToProjectDetail(project.name, project.project_name)}
+                        className="border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-gray-50 transition-colors duration-200"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4">
+                            <FolderOpen className="h-5 w-5 text-green-600" />
+                            <div>
+                              <h3 className="text-lg font-semibold text-gray-900">{project.project_name}</h3>
+                              <div className="flex items-center gap-4 text-sm text-gray-600">
+                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                  {project.project_template ? 'SCP' : 'Công việc'}
+                                </span>
+                                <span>Team: {project.team || 'N/A'}</span>
+                                <div className="flex items-center gap-1">
+                                  <User className="h-4 w-4" />
+                                  <span>{project.owner}</span>
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                        <div className="text-gray-400">
-                          <ChevronDown className="h-5 w-5" />
+                          <ChevronDown className="h-5 w-5 text-gray-400" />
                         </div>
                       </div>
-                    </div>
-                  ))}
-              </div>
+                    ))
+                  }
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <FolderOpen className="h-12 w-12 text-gray-300 mx-auto mb-4" />
+                  <p className="text-gray-500">Bạn chưa được phân công vào dự án nào</p>
+                </div>
+              )
             ) : (
-              <div className="text-center py-12">
-                <FolderOpen className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">Không có dự án nào</h3>
-                <p className="text-gray-500">
-                  Team này chưa có dự án nào hoặc bạn không có quyền xem các dự án hiện có.
-                  <br />Chỉ các thành viên của team mới có thể xem tài liệu dự án.
-                </p>
-              </div>
+              // For project managers and team leaders: show team projects
+              projects && projects.length > 0 ? (
+                <div className="space-y-2">
+                  {projects
+                    .filter(project => project.team === selectedTeam) // Only show projects from selected team
+                    .filter(project => 
+                      !searchTerm || project.project_name.toLowerCase().includes(searchTerm.toLowerCase())
+                    )
+                    .map((project) => (
+                      <div 
+                        key={project.name}
+                        onClick={() => navigateToProjectDetail(project.name, project.project_name)}
+                        className="border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-gray-50 transition-colors duration-200"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4">
+                            <FolderOpen className="h-5 w-5 text-green-600" />
+                            <div>
+                              <h3 className="text-lg font-semibold text-gray-900">{project.project_name}</h3>
+                              <div className="flex items-center gap-4 text-sm text-gray-600">
+                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                  {project.project_template ? 'SCP' : 'Công việc'}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <User className="h-4 w-4" />
+                                  <span>{project.owner}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronDown className="h-5 w-5 text-gray-400" />
+                        </div>
+                      </div>
+                    ))
+                  }
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <FolderOpen className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                  <h3 className="text-lg font-medium text-gray-900 mb-2">Không có dự án nào</h3>
+                  <p className="text-gray-500">
+                    Team này chưa có dự án nào hoặc bạn không có quyền xem các dự án hiện có.
+                    <br />Chỉ các thành viên của team mới có thể xem tài liệu dự án.
+                  </p>
+                </div>
+              )
             )}
           </div>
         )}
@@ -709,8 +792,20 @@ export const DocumentsPage: React.FC = () => {
         {currentView === 'project-detail' && (
           <div className="p-6">
             {(() => {
-              // Check if user has access to this project
-              const currentProject = projects?.find(p => p.name === selectedProject);
+              // Check if user has access to this project based on role
+              let currentProject;
+              let hasAccess = false;
+              
+              if (currentUserRole === 'team-member') {
+                // For team members, check userProjects (from project_user table)
+                currentProject = userProjects?.find(p => p.name === selectedProject);
+                hasAccess = !!currentProject;
+              } else {
+                // For project managers and team leaders, use the old team-based logic
+                currentProject = projects?.find(p => p.name === selectedProject);
+                hasAccess = !!(currentProject && (!currentProject.team || hasTeamAccess(currentProject.team)));
+              }
+              
               if (!currentProject) {
                 return (
                   <div className="text-center py-12">
@@ -720,12 +815,17 @@ export const DocumentsPage: React.FC = () => {
                 );
               }
               
-              // Enhanced security check - verify team access
-              if (currentProject.team && !hasTeamAccess(currentProject.team)) {
+              // Check access permission
+              if (!hasAccess) {
                 return (
                   <div className="text-center py-12">
                     <h3 className="text-lg font-medium text-gray-900 mb-2">Không có quyền truy cập</h3>
-                    <p className="text-gray-500">Bạn không có quyền xem tài liệu của dự án này. Chỉ các thành viên của team mới có thể truy cập.</p>
+                    <p className="text-gray-500">
+                      {currentUserRole === 'team-member' 
+                        ? 'Bạn không có quyền xem tài liệu của dự án này. Chỉ các thành viên được phân công vào dự án mới có thể truy cập.'
+                        : 'Bạn không có quyền xem tài liệu của dự án này. Chỉ các thành viên của team mới có thể truy cập.'
+                      }
+                    </p>
                   </div>
                 );
               }
@@ -799,15 +899,17 @@ export const DocumentsPage: React.FC = () => {
                                 deleteDocument={deleteDocument}
                               />
                             ) : (
-                              // Non-template project - use FileAttachments component
-                              <FileAttachments
-                                doctype="project_phase"
-                                docname={phase.name}
-                                title={`Phase Files`}
-                                allowUpload={true}
-                                allowDelete={true}
-                                className="border-0 p-0 bg-transparent"
-                              />
+                              // Non-template project - use FileAttachments component with approval actions
+                              <div className="space-y-4">
+                                <FileAttachments
+                                  doctype="project_phase"
+                                  docname={phase.name}
+                                  title={`Phase Files`}
+                                  allowUpload={canUploadFiles()}
+                                  allowDelete={canEditDocuments()}
+                                  className="border-0 p-0 bg-transparent"
+                                />
+                              </div>
                             )}
                           </div>
                         )}

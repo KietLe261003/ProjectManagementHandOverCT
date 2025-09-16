@@ -90,8 +90,31 @@ FileAttachments({
     limit: 0
   });
 
+  // Fetch users to get full names
+  const { data: users } = useFrappeGetDocList('User', {
+    fields: ['name', 'email', 'full_name', 'first_name', 'last_name'],
+    filters: [],
+    limit: 0
+  });
+
   const { call: deleteFile } = useFrappePostCall('frappe.client.delete');
   const { updateDoc: updateStatusFile } = useFrappeUpdateDoc();
+
+  // Get user full name from email
+  const getUserFullName = (email: string) => {
+    if (email === 'Administrator') return 'Administrator';
+    
+    const user = users?.find(u => u.email === email || u.name === email);
+    if (user) {
+      // Return full_name if available, otherwise construct from first_name and last_name
+      if (user.full_name) return user.full_name;
+      if (user.first_name && user.last_name) return `${user.first_name} ${user.last_name}`;
+      if (user.first_name) return user.first_name;
+    }
+    
+    // Fallback to email if no user found or no name available
+    return email;
+  };
 
   // Get original file name without hash
   const getOriginalFileName = (file: FileAttachment) => {
@@ -674,7 +697,27 @@ FileAttachments({
 
   // Check if user can delete file
   const canDeleteFile = (file: FileAttachment) => {
-    return allowDelete && (file.owner === currentUser || currentUser === 'Administrator');
+    if (!allowDelete) return false;
+    
+    // Administrator can delete all files
+    if (currentUser === 'Administrator') return true;
+    
+    // Team Leaders can delete all files
+    if (teams) {
+      const isTeamLeader = teams.some(team => team.teamlead === currentUser);
+      console.log('Delete permission check:', {
+        currentUser,
+        fileName: file.file_name,
+        fileOwner: file.owner,
+        isTeamLeader,
+        allowDelete,
+        canDelete: isTeamLeader || file.owner === currentUser
+      });
+      if (isTeamLeader) return true;
+    }
+    
+    // File owner can delete their own files
+    return file.owner === currentUser;
   };
 
   // Filter and paginate files
@@ -685,9 +728,10 @@ FileAttachments({
     const filteredFiles = attachments.filter(file => {
       const fileName = getOriginalFileName(file).toLowerCase();
       const owner = file.owner.toLowerCase();
+      const ownerFullName = getUserFullName(file.owner).toLowerCase();
       const search = searchTerm.toLowerCase();
       
-      return fileName.includes(search) || owner.includes(search);
+      return fileName.includes(search) || owner.includes(search) || ownerFullName.includes(search);
     });
 
     // Calculate pagination
@@ -888,7 +932,7 @@ FileAttachments({
                       </div>
                       <div>
                         <p className="text-sm text-gray-900">
-                          {file.owner}
+                          {getUserFullName(file.owner)}
                         </p>
                       </div>
                       <div>
@@ -1297,7 +1341,7 @@ FileAttachments({
                   value="Đã duyệt" 
                   disabled={!canSetApprovedStatus('Đã duyệt')}
                 >
-                  Đã duyệt {!canSetApprovedStatus('Đã duyệt') ? '(Chỉ Team Leader/Admin)' : ''}
+                  Đã duyệt {!canSetApprovedStatus('Đã duyệt') ? '(Chỉ Team Leader)' : ''}
                 </option>
               </select>
               

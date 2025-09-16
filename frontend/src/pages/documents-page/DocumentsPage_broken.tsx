@@ -5,7 +5,6 @@ import {
 } from 'lucide-react';
 import { useFrappeGetDocList, useFrappeDeleteDoc, useFrappeAuth, useFrappeGetDoc } from 'frappe-react-sdk';
 import { FileAttachments } from '@/components/FileAttachments';
-import { useTeamData } from '@/hooks/useTeamData';
 import type { Team } from '@/types/Todo/Team';
 import type { team_member } from '@/types/Todo/team_member';
 import type { Project } from '@/types/Projects/Project';
@@ -72,75 +71,130 @@ export const DocumentsPage: React.FC = () => {
     }
   };
 
-  // Data fetching - Get all teams first
+  // Data fetching - Fetch teams first, then team members based on team names
   const { data: teams } = useFrappeGetDocList<Team>('Team', {
     fields: ['name', 'team', 'department', 'teamlead'],
     limit: 0,
   });
 
-  // Use first team for useTeamData hook (since it requires a specific team)
-  const firstTeamName = teams?.[0]?.name || '';
+  // Fetch team members using team names as filter (if teams are available)
+  const teamNames = teams?.map(team => team.name) || [];
+  const { data: teamMembersFromTable } = useFrappeGetDocList('team_member', {
+    fields: ['name', 'parent', 'user', 'role'],
+    filters: teamNames.length > 0 ? [['parent', 'in', teamNames]] : undefined,
+    limit: 0,
+  });
   
-  // Use useTeamData hook to get team members data
-  const { 
-    teamMembersData, 
-    teamMembers, 
-    isLoading: isLoadingTeamData, 
-    hasTeamMemberPermission 
-  } = useTeamData({ team: firstTeamName });
+  console.log('Fetched team members from table:', teamMembersFromTable);
+  // Also try the wildcard approach for teams
+  const { data: teamsWithMembers } = useFrappeGetDocList<Team>('Team', {
+    fields: ['*'], // Get all fields including child tables
+    limit: 0,
+  });
 
-  console.log('Teams:', teams);
-  console.log('Team Members from useTeamData:', teamMembers);
-  console.log('Has team member permission:', hasTeamMemberPermission);
+  // Try fetching individual team documents for the first team (as a test)
+  const firstTeamName = teams?.[0]?.name;
+  const { data: sampleTeamDoc } = useFrappeGetDoc<Team>('Team', firstTeamName, {
+    enabled: !!firstTeamName
+  });
 
-  // For multi-team support, we need to get team members from all teams
-  // Since useTeamData only works with one team, we'll use basic approach for getting all team members
-  // But use useTeamData for the selected team when available
-  
-  // Get all team members from all teams
-  const allTeamMembers = useMemo(() => {
-    const allMembers: team_member[] = [];
+  // Additional debug logging for API responses
+  React.useEffect(() => {
+    console.log('Teams:', teams);
+    console.log('Team Members:', teamMembersFromTable);
+  }, [teams, teamMembersFromTable]);
+
+  // Extract team members from multiple data sources
+  const teamMembers = useMemo(() => {
+    let allMembers: team_member[] = [];
     
-    if (teams && teams.length > 0) {
-      // Use the hook data if available for first team
-      if (teamMembers && teamMembers.length > 0) {
-        allMembers.push(...teamMembers);
-      }
+    // Try filtered team_member table first
+    if (teamMembersFromTable && teamMembersFromTable.length > 0) {
+      allMembers = teamMembersFromTable.map(member => ({
+        ...member,
+        parent: member.parent || ''
+      }));
+      return allMembers;
+    }
+    
+    // Try sample team document
+    if (sampleTeamDoc && sampleTeamDoc.team_member && Array.isArray(sampleTeamDoc.team_member)) {
+      sampleTeamDoc.team_member.forEach(member => {
+        const memberWithParent = {
+          ...member,
+          parent: sampleTeamDoc.name
+        };
+        allMembers.push(memberWithParent);
+      });
       
-      // For other teams, we'd need to fetch individually
-      // For now, we'll use the hook data as a sample
+      if (allMembers.length > 0) {
+        return allMembers;
+      }
+    }
+    
+    // Try teams with all fields
+    if (teamsWithMembers && teamsWithMembers.length > 0) {
+      teamsWithMembers.forEach(team => {
+        if (team.team_member && Array.isArray(team.team_member)) {
+          team.team_member.forEach(member => {
+            const memberWithParent = {
+              ...member,
+              parent: team.name
+            };
+            allMembers.push(memberWithParent);
+          });
+        }
+      });
+      
+      if (allMembers.length > 0) {
+        return allMembers;
+      }
+    }
+    
+    // Fallback to basic teams
+    if (teams && teams.length > 0) {
+      teams.forEach(team => {
+        if (team.team_member && Array.isArray(team.team_member)) {
+          team.team_member.forEach(member => {
+            const memberWithParent = {
+              ...member,
+              parent: team.name
+            };
+            allMembers.push(memberWithParent);
+          });
+        }
+      });
     }
     
     return allMembers;
-  }, [teams, teamMembers]);
+  }, [teams, teamMembersFromTable, teamsWithMembers, sampleTeamDoc]);
 
   // Debug logging
   React.useEffect(() => {
     console.log('Current User:', currentUser);
-    console.log('All Team Members:', allTeamMembers);
-    console.log('useTeamData team members:', teamMembers);
+    console.log('Final Extracted Team Members:', teamMembers);
     
-    if (allTeamMembers && currentUser) {
-      const userMemberships = allTeamMembers.filter(member => 
-        member.user === currentUser || 
-        member.user === currentUser // Handle different user field formats
-      );
+    if (teamMembers && currentUser) {
+      const userMemberships = teamMembers.filter(member => member.user === currentUser);
       console.log('User Memberships:', userMemberships);
       
       const userTeamNames = userMemberships.map(member => member.parent);
       console.log('User Team Names:', userTeamNames);
     }
-  }, [currentUser, allTeamMembers, teamMembers]);
+  }, [currentUser, teamMembers]);
 
-  // Check if current user is admin
-  const isAdmin = useMemo(() => {
-    return currentUser === 'Administrator';
-  }, [currentUser]);
+  // Get teams that current user belongs to
+  const userTeams = useMemo(() => {
+    if (!teamMembers || !currentUser) return [];
+    return teamMembers
+      .filter(member => member.user === currentUser)
+      .map(member => member.parent);
+  }, [teamMembers, currentUser]);
 
   // Comprehensive function to check if user has access to a team
   const hasTeamAccess = useCallback((teamName: string): boolean => {
     // Administrator has access to all teams
-    if (isAdmin) {
+    if (currentUser === 'Administrator') {
       return true;
     }
     
@@ -150,33 +204,27 @@ export const DocumentsPage: React.FC = () => {
     }
     
     // Check if user is a member of the team
-    const isMember = allTeamMembers?.some(member => 
-      member.user === currentUser && member.parent === teamName
-    );
-    
-    return !!isMember;
-  }, [currentUser, allTeamMembers, isAdmin]);
     const isMember = teamMembers?.some(member => 
       member.user === currentUser && member.parent === teamName
     );
     
     return !!isMember;
-  }, [currentUser, allTeamMembers, isAdmin]);
+  }, [currentUser, teamMembers]);
 
   // Get user's role in a specific team
   const getUserRoleInTeam = useCallback((teamName: string): "Leader" | "Member" | null => {
     if (!hasTeamAccess(teamName)) return null;
     
     // For Administrator, always return as Leader
-    if (isAdmin) return "Leader";
+    if (currentUser === 'Administrator') return "Leader";
     
     // Find user's role in the team
-    const teamMember = allTeamMembers?.find(member => 
+    const teamMember = teamMembers?.find(member => 
       member.user === currentUser && member.parent === teamName
     );
     
     return teamMember?.role || null;
-  }, [hasTeamAccess, currentUser, allTeamMembers, isAdmin]);
+  }, [hasTeamAccess, currentUser, teamMembers]);
 
   // Filter teams based on user membership with enhanced security
   const filteredTeams = useMemo(() => {
