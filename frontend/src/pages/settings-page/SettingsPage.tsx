@@ -25,7 +25,7 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex justify-between items-center">
+      {/* <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Cài đặt</h1>
           <p className="text-gray-600">Cài đặt hệ thống</p>
@@ -34,7 +34,7 @@ export const SettingsPage: React.FC = () => {
           <Save className="h-4 w-4" />
           Lưu thay đổi
         </button>
-      </div>
+      </div> */}
 
       <div className="flex flex-col lg:flex-row gap-6">
         {/* Settings Navigation */}
