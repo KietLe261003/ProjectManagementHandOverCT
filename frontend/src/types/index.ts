@@ -115,3 +115,6 @@ export interface FilteredData {
 
 // Export ToDo interface
 export type { ToDo } from './Todo/ToDo';
+
+// Export StatusFile interfaces
+export type { StatusFile, FileStatus, FileStatusColors } from './Todo/status_File';
