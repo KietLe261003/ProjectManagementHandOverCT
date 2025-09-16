@@ -115,3 +115,6 @@ export interface FilteredData {
 
 // Export ToDo interface
 export type { ToDo } from './Todo/ToDo';
+
+// Export team types
+export * from './TeamTypes'
