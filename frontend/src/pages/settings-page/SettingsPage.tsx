@@ -38,7 +38,7 @@ export const SettingsPage: React.FC = () => {
 
       <div className="flex flex-col lg:flex-row gap-6">
         {/* Settings Navigation */}
-        <div className="lg:w-64 flex-shrink-0">
+        {/* <div className="lg:w-64 flex-shrink-0">
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
             <nav className="space-y-1 p-2">
               {settingsSections.map((section) => {
@@ -62,7 +62,7 @@ export const SettingsPage: React.FC = () => {
               })}
             </nav>
           </div>
-        </div>
+        </div> */}
 
         {/* Settings Content */}
         <div className="flex-1">
