@@ -186,7 +186,9 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
             </div>
             
             {task.description && (
-              <p className="text-gray-700 leading-relaxed">{task.description}</p>
+              <div className="text-gray-700 leading-relaxed">
+                {task.description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ')}
+              </div>
             )}
           </div>
 

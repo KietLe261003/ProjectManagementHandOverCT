@@ -1,13 +1,11 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import {
   Calendar,
   DollarSign,
-  User,
   Users,
-  Crown,
-  Plus,
   Edit,
-  Trash2,
+  BookOpen,
+  BarChart3,
 } from "lucide-react";
 import {
   useFrappeGetDoc,
@@ -18,15 +16,6 @@ import { useForm } from "react-hook-form";
 import { mutate } from "swr";
 
 import { Button } from "@/components/ui/button";
-
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
 import { FileAttachments } from "@/components/FileAttachments";
 import type { Project } from "@/types/Projects/Project";
 import { formatCurrency } from "@/utils/formatCurrency";
@@ -34,6 +23,7 @@ import { ProjectTaskManagement } from "../ProjectTaskManagement";
 import { PhaseDetails } from "../phase/PhaseDetails";
 import { TaskDetails } from "../task/TaskDetails";
 import { SubTaskDetails } from "../subtask/SubTaskDetails";
+import { TeamManagement } from "../team/TeamManagement";
 import EditProject from "./EditProject";
 import DeleteProject from "./DeleteProject";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
@@ -41,25 +31,16 @@ import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
 
 interface DetailProjectProps {
   project: Project | null;
-  isOpen: boolean;
-  onClose: () => void;
+  onBack: () => void;
 }
 
 interface OwnerFormData {
   owner: string;
 }
 
-interface MemberFormData {
-  user: string;
-  view_attachments?: boolean;
-  hide_timesheets?: boolean;
-  project_status?: string;
-}
-
 export function DetailProject({
   project,
-  isOpen,
-  onClose,
+  onBack,
 }: DetailProjectProps) {
   const [activeTab, setActiveTab] = useState<
     | "overview"
@@ -75,7 +56,6 @@ export function DetailProject({
 
   // Member management states
   const [showAddMemberDialog, setShowAddMemberDialog] = useState(false);
-  const [showEditMemberDialog, setShowEditMemberDialog] = useState(false);
 
   // Owner management states
   const [showEditOwnerDialog, setShowEditOwnerDialog] = useState(false);
@@ -83,34 +63,6 @@ export function DetailProject({
   // Edit and Delete project states
   const [showEditProjectDialog, setShowEditProjectDialog] = useState(false);
   const [showDeleteProjectDialog, setShowDeleteProjectDialog] = useState(false);
-
-  // Loading state for operations
-  const [updatingProject, setUpdatingProject] = useState(false);
-
-  // Reset states when dialog closes or project changes
-  useEffect(() => {
-    if (!isOpen) {
-      // Reset all states when modal closes
-      setActiveTab("overview");
-      setSelectedPhase(null);
-      setSelectedTask(null);
-      setSelectedSubTask(null);
-      setShowAddMemberDialog(false);
-      setShowEditMemberDialog(false);
-      setShowEditOwnerDialog(false);
-      setShowEditProjectDialog(false);
-      setShowDeleteProjectDialog(false);
-      setUpdatingProject(false);
-    }
-  }, [isOpen]);
-
-  // Reset form states when edit member dialog closes
-  useEffect(() => {
-    if (!showEditMemberDialog) {
-      editMemberForm.reset();
-      editMemberForm.clearErrors();
-    }
-  }, [showEditMemberDialog]);
 
   // Reset form states when edit owner dialog closes
   useEffect(() => {
@@ -120,6 +72,21 @@ export function DetailProject({
     }
   }, [showEditOwnerDialog]);
 
+  // Reset all states when project changes
+  useEffect(() => {
+    if (project?.name) {
+      setActiveTab("overview");
+      setSelectedPhase(null);
+      setSelectedTask(null);
+      setSelectedSubTask(null);
+      setShowAddMemberDialog(false);
+      setShowEditOwnerDialog(false);
+      setShowEditProjectDialog(false);
+      setShowDeleteProjectDialog(false);
+      // editOwnerForm.reset(); // This will be called after form initialization
+    }
+  }, [project?.name]);
+
   // Fetch complete project data with users field
   const {
     data: fullProjectData,
@@ -128,7 +95,11 @@ export function DetailProject({
   } = useFrappeGetDoc(
     "Project",
     project?.name || "",
-    project?.name ? "Project" : undefined
+    {
+      revalidateIfStale: true,
+      revalidateOnFocus: true,
+      revalidateOnReconnect: true,
+    }
   );
   const { call: deleteCall } = useFrappePostCall("frappe.client.delete");
   const { call: removeMemberCall } = useFrappePostCall(
@@ -143,21 +114,34 @@ export function DetailProject({
   } = useFrappeGetDoc(
     "User",
     project?.owner || "",
-    project?.owner ? undefined : null // Only fetch if owner exists
+    {
+      revalidateIfStale: true,
+      revalidateOnFocus: true,
+      revalidateOnReconnect: true,
+    }
   );
 
   // Fetch subtask data for refresh after update
   const { data: subtaskData, mutate: refreshSubTask } = useFrappeGetDoc(
     "SubTask",
     selectedSubTask?.name || "",
-    selectedSubTask?.name ? undefined : null
+    {
+      revalidateIfStale: true,
+      revalidateOnFocus: true,
+      revalidateOnReconnect: true,
+    }
   );
 
   // Fetch task data for refresh after update
   const { data: taskData, mutate: refreshTask } = useFrappeGetDoc(
     "Task",
     selectedTask?.name || "",
-    selectedTask?.name ? undefined : null
+    {
+      fields: ['name', 'subject', 'status', 'priority', 'exp_start_date', 'exp_end_date', 'progress', 'description', 'project'],
+      revalidateIfStale: true,
+      revalidateOnFocus: true,
+      revalidateOnReconnect: true,
+    }
   );
 
   // Get current user to check permissions
@@ -167,15 +151,8 @@ export function DetailProject({
   const projectUsers = fullProjectData?.users || project?.users || [];
   const loadingUsers = loadingProject;
 
-  // NEW APPROACH: Display project progress directly from project.percent_complete
-  const calculatedProgress = useMemo(() => {
-    return {
-      progress:
-        fullProjectData?.percent_complete || project?.percent_complete || 0,
-      source: "project",
-      count: 1,
-    };
-  }, [fullProjectData?.percent_complete, project?.percent_complete]);
+  // Get actual project progress from API
+  const projectProgress = fullProjectData?.percent_complete || project?.percent_complete || 0;
 
   // Function to refresh subtask data after update
   const handleRefreshSubTask = async () => {
@@ -208,21 +185,31 @@ export function DetailProject({
 
   // Auto-update selectedSubTask when subtaskData changes
   useEffect(() => {
-    if (subtaskData && selectedSubTask?.name === subtaskData.name) {
+    if (subtaskData && selectedSubTask && selectedSubTask.name === subtaskData.name) {
       setSelectedSubTask(subtaskData);
     }
   }, [subtaskData, selectedSubTask?.name]);
 
   // Auto-update selectedTask when taskData changes
   useEffect(() => {
-    if (taskData && selectedTask?.name === taskData.name) {
+    if (taskData && selectedTask && selectedTask.name === taskData.name) {
       setSelectedTask(taskData);
     }
   }, [taskData, selectedTask?.name]);
 
-  // Form hooks for member management
-  const editMemberForm = useForm<MemberFormData>();
+  // Form hooks for owner management
   const editOwnerForm = useForm<OwnerFormData>();
+  
+  // Reset form when project changes
+  useEffect(() => {
+    if (project?.name) {
+      editOwnerForm.reset();
+      // Force refresh project data
+      if (refreshProject) {
+        refreshProject();
+      }
+    }
+  }, [project?.name, editOwnerForm, refreshProject]);
   const handleRemoveMember = async (userToRemove: string) => {
     if (!project?.name) return;
 
@@ -323,18 +310,6 @@ export function DetailProject({
   const isCurrentUserOwner = () => {
     return project?.owner === currentUser || currentUser === "Administrator";
   };
-  const getStatusColor = (status?: "Open" | "Completed" | "Cancelled") => {
-    switch (status) {
-      case "Open":
-        return "bg-blue-100 text-blue-800";
-      case "Completed":
-        return "bg-green-100 text-green-800";
-      case "Cancelled":
-        return "bg-red-100 text-red-800";
-      default:
-        return "bg-yellow-100 text-yellow-800";
-    }
-  };
 
   const formatDate = (dateString?: string | null) => {
     if (!dateString) return "N/A";
@@ -344,12 +319,6 @@ export function DetailProject({
   const handleEditProject = () => {
     setShowEditProjectDialog(true);
   };
-
-  // Handle delete project
-  const handleDeleteProject = () => {
-    setShowDeleteProjectDialog(true);
-  };
-
   // Handle edit success
   const handleEditSuccess = () => {
     refreshProject(); // Refresh current project data
@@ -365,744 +334,827 @@ export function DetailProject({
 
   // Handle delete success
   const handleDeleteSuccess = () => {
-    onClose(); // Close the detail drawer after successful deletion
+    onBack(); // Go back to projects list after successful deletion
   };
 
   if (!project) return null;
 
   // Use fullProjectData if available, fallback to project prop
   const currentProject = fullProjectData || project;
-
   return (
-    <Drawer open={isOpen} onOpenChange={onClose} direction="right">
-      <DrawerContent>
-        <div className="w-full h-full overflow-y-auto p-6">
-          <DrawerHeader className="px-0 pb-6">
-            <DrawerTitle className="flex gap-4 justify-between">
-              <div className="flex items-center gap-4">
-                <div className="h-16 w-16 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shadow-lg">
-                  <span className="text-2xl font-bold text-white">
-                    {currentProject.project_name.charAt(0).toUpperCase()}
-                  </span>
-                </div>
-                <div className="flex-1">
-                  <h2 className="text-3xl font-bold text-gray-900 mb-2">
+    <div className="min-h-screen bg-slate-50">
+      {/* Project Header - UAV Style */}
+      <div className="bg-gradient-to-r from-slate-800 to-slate-900 text-white shadow-2xl">
+        <div className="mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-6">
+              <div className="h-20 w-20 rounded-xl bg-white/10 backdrop-blur-sm flex items-center justify-center shadow-lg border border-white/20">
+                <span className="text-3xl font-bold text-white">
+                  {currentProject.project_name.charAt(0).toUpperCase()}
+                </span>
+              </div>
+              <div>
+                <div className="flex items-center space-x-3 mb-2">
+                  <h1 className="text-4xl font-bold tracking-tight">
                     {currentProject.project_name}
-                  </h2>
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`inline-flex px-4 py-2 text-sm font-semibold rounded-full ${getStatusColor(
-                        currentProject.status
-                      )}`}
+                  </h1>
+                  <span
+                    className={`px-4 py-2 text-sm font-semibold rounded-full ${
+                      currentProject.status === "Open"
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                        : currentProject.status === "Completed"
+                        ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
+                        : "bg-red-500/20 text-red-300 border border-red-400/30"
+                    }`}
+                  >
+                    {currentProject.status || "Open"}
+                  </span>
+                </div>
+                <div className="flex items-center space-x-4 text-slate-300">
+                  <span className="flex items-center">
+                    <svg
+                      className="w-5 h-5 mr-2"
+                      fill="currentColor"
+                      viewBox="0 0 20 20"
                     >
-                      {currentProject.status || "Open"}
+                      <path
+                        fillRule="evenodd"
+                        d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                    {formatDate(currentProject.expected_end_date)}
+                  </span>
+                  {currentProject.project_type && (
+                    <span className="flex items-center">
+                      <svg
+                        className="w-5 h-5 mr-2"
+                        fill="currentColor"
+                        viewBox="0 0 20 20"
+                      >
+                        <path
+                          fillRule="evenodd"
+                          d="M17.707 9.293a1 1 0 010 1.414l-7 7a1 1 0 01-1.414 0l-7-7A.997.997 0 012 10V5a3 3 0 013-3h5c.256 0 .512.098.707.293l7 7zM5 6a1 1 0 100-2 1 1 0 000 2z"
+                          clipRule="evenodd"
+                        />
+                      </svg>
+                      {currentProject.project_type}
                     </span>
-                    {currentProject.project_type && (
-                      <span className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-full">
-                        {currentProject.project_type}
-                      </span>
-                    )}
-                  </div>
+                  )}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleEditProject}
-                  className="flex items-center gap-2"
-                >
-                  <Edit className="h-4 w-4" />  
-                  Edit
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleDeleteProject}
-                  className="flex items-center gap-2 text-red-600 hover:text-red-700 hover:bg-red-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Delete
-                </Button>
-                <Button variant="ghost" size="sm" onClick={onClose}>
-                  X
-                </Button>
-              </div>
-            </DrawerTitle>
-            <DrawerDescription className="text-lg text-gray-600 mt-4">
-              Project Details and Progress Overview
-            </DrawerDescription>
-
-            {/* Tab Navigation */}
-            <div className="flex border-b border-gray-200 mt-6">
-              <button
-                onClick={() => setActiveTab("overview")}
-                className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === "overview"
-                    ? "border-blue-600 text-blue-600"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                }`}
-              >
-                Overview
-              </button>
-              <button
-                onClick={() => setActiveTab("tasks")}
-                className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors ${
-                  activeTab === "tasks"
-                    ? "border-blue-600 text-blue-600"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                }`}
-              >
-                Tasks & Phases
-              </button>
-              <button
-                onClick={() => setActiveTab("team")}
-                className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 ${
-                  activeTab === "team"
-                    ? "border-green-600 text-green-600"
-                    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                }`}
-              >
-                <Users className="h-4 w-4" />
-                Team ({(projectUsers?.length || 0) + 1})
-              </button>
-              {selectedPhase && (
-                <button
-                  onClick={() => setActiveTab("phase-details")}
-                  className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 ${
-                    activeTab === "phase-details"
-                      ? "border-blue-600 text-blue-600"
-                      : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                  }`}
-                >
-                  📋 {selectedPhase.subject}
-                  <span
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedPhase(null);
-                      setActiveTab("tasks");
-                    }}
-                    className="ml-2 hover:bg-gray-200 rounded-full p-1 transition-colors cursor-pointer"
-                    title="Close phase details"
-                  >
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M6 18L18 6M6 6l12 12"
-                      />
-                    </svg>
-                  </span>
-                </button>
-              )}
-              {selectedTask && (
-                <button
-                  onClick={() => setActiveTab("task-details")}
-                  className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 ${
-                    activeTab === "task-details"
-                      ? "border-orange-600 text-orange-600"
-                      : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                  }`}
-                >
-                  📝 {selectedTask.subject || selectedTask.name}
-                  <span
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedTask(null);
-                      setActiveTab("tasks");
-                    }}
-                    className="ml-2 hover:bg-gray-200 rounded-full p-1 transition-colors cursor-pointer"
-                    title="Close task details"
-                  >
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M6 18L18 6M6 6l12 12"
-                      />
-                    </svg>
-                  </span>
-                </button>
-              )}
-              {selectedSubTask && (
-                <button
-                  onClick={() => setActiveTab("subtask-details")}
-                  className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 ${
-                    activeTab === "subtask-details"
-                      ? "border-purple-600 text-purple-600"
-                      : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                  }`}
-                >
-                  📌 {selectedSubTask.subject || selectedSubTask.name}
-                  <span
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedSubTask(null);
-                      setActiveTab("tasks");
-                    }}
-                    className="ml-2 hover:bg-gray-200 rounded-full p-1 transition-colors cursor-pointer"
-                    title="Close subtask details"
-                  >
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M6 18L18 6M6 6l12 12"
-                      />
-                    </svg>
-                  </span>
-                </button>
-              )}
             </div>
-          </DrawerHeader>
+            <div className="flex items-center space-x-3">
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={handleEditProject}
+                className="bg-white/10 border-white/30 text-white hover:bg-white/20 backdrop-blur-sm"
+              >
+                <Edit className="h-5 w-5 mr-2" />
+                Edit Project
+              </Button>
+              <Button
+                variant="ghost"
+                size="lg"
+                onClick={onBack}
+                className="text-white hover:bg-white/10 backdrop-blur-sm"
+              >
+                <svg
+                  className="w-5 h-5 mr-2"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M10 19l-7-7m0 0l7-7m-7 7h18"
+                  />
+                </svg>
+                Back to Projects
+              </Button>
+            </div>
+          </div>
 
+          {/* Progress Overview */}
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div className="bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/20 hover:bg-white/15 transition-all">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-slate-300 text-sm font-medium">Progress</p>
+                  <p className="text-3xl font-bold text-white">
+                    {projectProgress}%
+                  </p>
+                </div>
+                <div className="h-12 w-12 rounded-full bg-white/20 flex items-center justify-center">
+                  <svg
+                    className="w-6 h-6"
+                    fill="currentColor"
+                    viewBox="0 0 20 20"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                </div>
+              </div>
+              <div className="mt-3 w-full bg-white/20 rounded-full h-2">
+                <div
+                  className="bg-white h-2 rounded-full transition-all duration-1000 ease-out"
+                  style={{ width: `${projectProgress}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/20 hover:bg-white/15 transition-all">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-slate-300 text-sm font-medium">Budget</p>
+                  <p className="text-2xl font-bold text-white">
+                    {formatCurrency(currentProject.estimated_costing)}
+                  </p>
+                </div>
+                <div className="h-12 w-12 rounded-full bg-emerald-500/30 flex items-center justify-center">
+                  <DollarSign className="w-6 h-6" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/20 hover:bg-white/15 transition-all">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-slate-300 text-sm font-medium">
+                    Team Size
+                  </p>
+                  <p className="text-2xl font-bold text-white">
+                    {(projectUsers?.length || 0) + 1}
+                  </p>
+                </div>
+                <div className="h-12 w-12 rounded-full bg-slate-500/30 flex items-center justify-center">
+                  <Users className="w-6 h-6" />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/20 hover:bg-white/15 transition-all">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-slate-300 text-sm font-medium">
+                    Days Left
+                  </p>
+                  <p className="text-2xl font-bold text-white">
+                    {currentProject.expected_end_date
+                      ? Math.max(
+                          0,
+                          Math.ceil(
+                            (new Date(
+                              currentProject.expected_end_date
+                            ).getTime() -
+                              new Date().getTime()) /
+                              (1000 * 3600 * 24)
+                          )
+                        )
+                      : "N/A"}
+                  </p>
+                </div>
+                <div className="h-12 w-12 rounded-full bg-orange-500/30 flex items-center justify-center">
+                  <Calendar className="w-6 h-6" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Navigation Tabs - UAV Style */}
+      <div className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
+        <div className="mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex space-x-8 overflow-x-auto scrollbar-hide">
+            {[
+              { id: "overview", label: "Overview", icon: "📊" },
+              { id: "tasks", label: "Tasks & Phases", icon: "📋" },
+              {
+                id: "team",
+                label: `Team (${(projectUsers?.length || 0) + 1})`,
+                icon: "👥",
+              },
+              ...(selectedPhase
+                ? [
+                    {
+                      id: "phase-details",
+                      label: `📋 ${selectedPhase.subject}`,
+                      icon: "🔍",
+                    },
+                  ]
+                : []),
+              ...(selectedTask
+                ? [
+                    {
+                      id: "task-details",
+                      label: `📝 ${selectedTask.subject || selectedTask.name}`,
+                      icon: "🔍",
+                    },
+                  ]
+                : []),
+              ...(selectedSubTask
+                ? [
+                    {
+                      id: "subtask-details",
+                      label: `📌 ${
+                        selectedSubTask.subject || selectedSubTask.name
+                      }`,
+                      icon: "🔍",
+                    },
+                  ]
+                : []),
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as any)}
+                title={tab.label} // Add tooltip for full text
+                className={`py-4 px-6 text-sm font-medium border-b-2 transition-all duration-200 whitespace-nowrap flex items-center space-x-2 min-w-0 max-w-xs ${
+                  activeTab === tab.id
+                    ? "border-slate-600 text-slate-800 bg-slate-50"
+                    : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 hover:bg-slate-50/50"
+                }`}
+              >
+                <span className="flex-shrink-0">{tab.icon}</span>
+                <span className="truncate">{tab.label}</span>
+                {(tab.id === "phase-details" ||
+                  tab.id === "task-details" ||
+                  tab.id === "subtask-details") && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (tab.id === "phase-details") {
+                        setSelectedPhase(null);
+                        setActiveTab("tasks");
+                      } else if (tab.id === "task-details") {
+                        setSelectedTask(null);
+                        setActiveTab("tasks");
+                      } else {
+                        setSelectedSubTask(null);
+                        setActiveTab("tasks");
+                      }
+                    }}
+                    className="ml-2 p-1 rounded-full hover:bg-slate-200 transition-colors"
+                  >
+                    <svg
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M6 18L18 6M6 6l12 12"
+                      />
+                    </svg>
+                  </button>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Content - UAV Style Background */}
+      <div className="bg-slate-50 min-h-screen">
+        <div className=" mx-auto py-8">
           <div className="space-y-8">
             {activeTab === "overview" && (
-              <>
-                {/* Progress Section */}
-                <div className="bg-white border border-gray-200 rounded-xl p-6">
-                  <h3 className="text-xl font-semibold text-gray-900 mb-4">
-                    Project Progress
-                  </h3>
-                  <div className="space-y-4">
+              <div className="space-y-8">
+                {/* Essential Project Stats */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="text-lg font-medium text-gray-700">
-                          Overall Progress
-                        </span>
-                        <span className="text-xs text-gray-500">
-                          {/* (from project.percent_complete) */}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-2xl font-bold text-blue-600">
-                          {calculatedProgress.progress}%
-                        </span>
-                      </div>
-                    </div>
-                    <div className="w-full bg-gray-200 rounded-full h-4">
-                      <div
-                        className="bg-gradient-to-r from-blue-500 to-purple-600 h-4 rounded-full transition-all duration-500 ease-out"
-                        style={{ width: `${calculatedProgress.progress}%` }}
-                      ></div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Project Info Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 hover:shadow-md transition-shadow">
-                    <div className="flex items-center space-x-4">
-                      <div className="p-3 bg-blue-100 rounded-lg">
-                        <User className="h-8 w-8 text-blue-600" />
-                      </div>
                       <div>
-                        <p className="text-sm font-medium text-blue-600 uppercase tracking-wide">
-                          Customer
+                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
+                          Progress
                         </p>
-                        <p className="text-xl font-bold text-gray-900">
-                          {currentProject.customer || "N/A"}
+                        <p className="text-3xl font-bold text-slate-900 mt-2">
+                          {projectProgress}%
                         </p>
+                        <p className="text-sm text-emerald-600 mt-1">
+                          Project completion
+                        </p>
+                      </div>
+                      <div className="h-14 w-14 bg-slate-100 rounded-xl flex items-center justify-center">
+                        <svg
+                          className="w-7 h-7 text-slate-600"
+                          fill="currentColor"
+                          viewBox="0 0 20 20"
+                        >
+                          <path
+                            fillRule="evenodd"
+                            d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                            clipRule="evenodd"
+                          />
+                        </svg>
                       </div>
                     </div>
                   </div>
 
-                  <div className="bg-green-50 border border-green-200 rounded-xl p-6 hover:shadow-md transition-shadow">
-                    <div className="flex items-center space-x-4">
-                      <div className="p-3 bg-green-100 rounded-lg">
-                        <DollarSign className="h-8 w-8 text-green-600" />
-                      </div>
+                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
+                    <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-green-600 uppercase tracking-wide">
+                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
+                          Team Size
+                        </p>
+                        <p className="text-3xl font-bold text-slate-900 mt-2">
+                          {(projectUsers?.length || 0) + 1}
+                        </p>
+                        <p className="text-sm text-slate-600 mt-1">
+                          Including project owner
+                        </p>
+                      </div>
+                      <div className="h-14 w-14 bg-slate-100 rounded-xl flex items-center justify-center">
+                        <Users className="w-7 h-7 text-slate-600" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
                           Budget
                         </p>
-                        <p className="text-xl font-bold text-gray-900">
+                        <p className="text-2xl font-bold text-slate-900 mt-2">
                           {formatCurrency(currentProject.estimated_costing)}
                         </p>
+                        <p className="text-sm text-slate-600 mt-1">
+                          Estimated cost
+                        </p>
+                      </div>
+                      <div className="h-14 w-14 bg-emerald-50 rounded-xl flex items-center justify-center">
+                        <DollarSign className="w-7 h-7 text-emerald-600" />
                       </div>
                     </div>
                   </div>
 
-                  <div className="bg-purple-50 border border-purple-200 rounded-xl p-6 hover:shadow-md transition-shadow">
-                    <div className="flex items-center space-x-4">
-                      <div className="p-3 bg-purple-100 rounded-lg">
-                        <Calendar className="h-8 w-8 text-purple-600" />
-                      </div>
+                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
+                    <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-purple-600 uppercase tracking-wide">
-                          Deadline
+                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
+                          Days Left
                         </p>
-                        <p className="text-xl font-bold text-gray-900">
-                          {formatDate(currentProject.expected_end_date)}
+                        <p className="text-3xl font-bold text-slate-900 mt-2">
+                          {currentProject.expected_end_date
+                            ? Math.max(
+                                0,
+                                Math.ceil(
+                                  (new Date(
+                                    currentProject.expected_end_date
+                                  ).getTime() -
+                                    new Date().getTime()) /
+                                    (1000 * 3600 * 24)
+                                )
+                              )
+                            : "N/A"}
                         </p>
+                        <p className="text-sm text-orange-600 mt-1">
+                          Days remaining
+                        </p>
+                      </div>
+                      <div className="h-14 w-14 bg-orange-50 rounded-xl flex items-center justify-center">
+                        <Calendar className="w-7 h-7 text-orange-600" />
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Project Details */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                  <div className="bg-white border border-gray-200 rounded-xl p-6">
-                    <h3 className="text-xl font-semibold text-gray-900 mb-6">
-                      Project Information
-                    </h3>
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between py-3 border-b border-gray-100">
-                        <span className="text-gray-600 font-medium">
-                          Start Date
-                        </span>
-                        <span className="text-gray-900 font-semibold">
-                          {formatDate(currentProject.expected_start_date)}
-                        </span>
+                {/* Main Content - Single Column Layout */}
+                <div className="space-y-8">
+                  {/* Project Information Card */}
+                  <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+                    <div className="px-8 py-6 border-b border-slate-200">
+                      <h3 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
+                        <div className="h-10 w-10 bg-slate-100 rounded-lg flex items-center justify-center">
+                          <BookOpen className="h-6 w-6 text-slate-600" />
+                        </div>
+                        Project Information
+                      </h3>
+                    </div>
+                    <div className="p-8 space-y-6">
+                      {/* Description */}
+                      {currentProject.description && (
+                        <div>
+                          <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                            Description
+                          </label>
+                          <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
+                            <p className="text-slate-900 leading-relaxed">
+                              {currentProject.description}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Project Dates */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {currentProject.expected_start_date && (
+                          <div>
+                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                              Start Date
+                            </label>
+                            <div className="flex items-center space-x-3 p-4 bg-emerald-50 rounded-lg border border-emerald-200">
+                              <div className="h-8 w-8 bg-emerald-100 rounded-lg flex items-center justify-center">
+                                <Calendar className="w-4 h-4 text-emerald-600" />
+                              </div>
+                              <div>
+                                <p className="font-semibold text-slate-900">
+                                  {formatDate(currentProject.expected_start_date)}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {currentProject.expected_end_date && (
+                          <div>
+                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                              End Date
+                            </label>
+                            <div className="flex items-center space-x-3 p-4 bg-red-50 rounded-lg border border-red-200">
+                              <div className="h-8 w-8 bg-red-100 rounded-lg flex items-center justify-center">
+                                <Calendar className="w-4 h-4 text-red-600" />
+                              </div>
+                              <div>
+                                <p className="font-semibold text-slate-900">
+                                  {formatDate(currentProject.expected_end_date)}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div className="flex items-center justify-between py-3 border-b border-gray-100">
-                        <span className="text-gray-600 font-medium">
-                          Priority
-                        </span>
-                        <span className="text-gray-900 font-semibold">
-                          {currentProject.priority || "Medium"}
-                        </span>
+
+                      {/* Project Meta Information */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {currentProject.customer && (
+                          <div>
+                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                              Customer
+                            </label>
+                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                              <p className="text-slate-900 font-medium">
+                                {currentProject.customer}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {currentProject.project_type && (
+                          <div>
+                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                              Project Type
+                            </label>
+                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                              <p className="text-slate-900 font-medium">
+                                {currentProject.project_type}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {currentProject.priority && (
+                          <div>
+                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                              Priority
+                            </label>
+                            <div className="p-3 bg-amber-50 rounded-lg border border-amber-200">
+                              <p className="text-amber-900 font-medium">
+                                {currentProject.priority}
+                              </p>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div className="flex items-center justify-between py-3 border-b border-gray-100">
-                        <span className="text-gray-600 font-medium">
-                          Team
-                        </span>
-                        <span className="text-gray-900 font-semibold">
-                          {currentProject.team || "N/A"}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between py-3">
-                        <span className="text-gray-600 font-medium">
-                          Company
-                        </span>
-                        <span className="text-gray-900 font-semibold">
-                          {currentProject.company || "N/A"}
-                        </span>
+
+                      {/* Financial Information - Only if data exists */}
+                      {(currentProject.estimated_costing || 
+                        currentProject.total_sales_amount || 
+                        currentProject.total_costing_amount || 
+                        currentProject.total_billable_amount) && (
+                        <div>
+                          <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                            Financial Overview
+                          </label>
+                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            {currentProject.estimated_costing && (
+                              <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                                <p className="text-sm text-slate-700 font-medium">
+                                  Estimated Cost
+                                </p>
+                                <p className="text-lg font-bold text-slate-900">
+                                  {formatCurrency(currentProject.estimated_costing)}
+                                </p>
+                              </div>
+                            )}
+                            {currentProject.total_sales_amount && (
+                              <div className="bg-emerald-50 p-4 rounded-lg border border-emerald-200">
+                                <p className="text-sm text-emerald-700 font-medium">
+                                  Total Sales
+                                </p>
+                                <p className="text-lg font-bold text-emerald-900">
+                                  {formatCurrency(currentProject.total_sales_amount)}
+                                </p>
+                              </div>
+                            )}
+                            {currentProject.total_costing_amount && (
+                              <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
+                                <p className="text-sm text-blue-700 font-medium">
+                                  Total Cost
+                                </p>
+                                <p className="text-lg font-bold text-blue-900">
+                                  {formatCurrency(currentProject.total_costing_amount)}
+                                </p>
+                              </div>
+                            )}
+                            {currentProject.total_billable_amount && (
+                              <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
+                                <p className="text-sm text-purple-700 font-medium">
+                                  Billable Amount
+                                </p>
+                                <p className="text-lg font-bold text-purple-900">
+                                  {formatCurrency(currentProject.total_billable_amount)}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Progress Section */}
+                      <div>
+                        <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                          Project Progress
+                        </label>
+                        <div className="bg-slate-50 p-6 rounded-lg border border-slate-200">
+                          <div className="flex items-center justify-between mb-4">
+                            <span className="text-lg font-semibold text-slate-900">
+                              Overall Completion
+                            </span>
+                            <span className="text-2xl font-bold text-slate-800">
+                              {projectProgress}%
+                            </span>
+                          </div>
+                          <div className="w-full bg-slate-200 rounded-full h-4">
+                            <div
+                              className="bg-slate-600 h-4 rounded-full transition-all duration-500"
+                              style={{ width: `${projectProgress}%` }}
+                            />
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="bg-white border border-gray-200 rounded-xl p-6">
-                    <h3 className="text-xl font-semibold text-gray-900 mb-6">
-                      Financial Metrics
-                    </h3>
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between py-3 border-b border-gray-100">
-                        <span className="text-gray-600 font-medium">
-                          Total Cost
-                        </span>
-                        <span className="text-gray-900 font-semibold">
-                          {formatCurrency(currentProject.total_costing_amount)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between py-3 border-b border-gray-100">
-                        <span className="text-gray-600 font-medium">
-                          Total Sales
-                        </span>
-                        <span className="text-gray-900 font-semibold">
-                          {formatCurrency(currentProject.total_sales_amount)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between py-3 border-b border-gray-100">
-                        <span className="text-gray-600 font-medium">
-                          Billable Amount
-                        </span>
-                        <span className="text-gray-900 font-semibold">
-                          {formatCurrency(currentProject.total_billable_amount)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between py-3">
-                        <span className="text-gray-600 font-medium">
-                          Gross Margin
-                        </span>
-                        <span className="text-lg font-bold text-green-600">
-                          {formatCurrency(currentProject.gross_margin)}
-                        </span>
-                      </div>
+                  {/* Project Files Section */}
+                  <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+                    <div className="px-8 py-6 border-b border-slate-200">
+                      <h3 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
+                        <div className="h-10 w-10 bg-slate-100 rounded-lg flex items-center justify-center">
+                          <svg
+                            className="h-6 w-6 text-slate-600"
+                            fill="currentColor"
+                            viewBox="0 0 20 20"
+                          >
+                            <path
+                              fillRule="evenodd"
+                              d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z"
+                              clipRule="evenodd"
+                            />
+                          </svg>
+                        </div>
+                        Project Files
+                      </h3>
+                    </div>
+                    <div className="p-8">
+                      <FileAttachments
+                        doctype="Project"
+                        docname={project.name}
+                        title=""
+                        allowUpload={true}
+                        allowDelete={true}
+                      />
                     </div>
                   </div>
                 </div>
-
-                {/* Project Files Section */}
-                <FileAttachments
-                  doctype="Project"
-                  docname={project.name}
-                  title="Project Files"
-                  allowUpload={true}
-                  allowDelete={true}
-                  className="mt-8"
-                />
-              </>
+              </div>
             )}
 
             {activeTab === "team" && (
-              <div className="space-y-6">
-                {/* Project Owner Section */}
-                <div className="bg-white border border-gray-200 rounded-xl p-6">
-                  <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center gap-3">
-                      <Crown className="h-6 w-6 text-yellow-600" />
-                      <h3 className="text-xl font-semibold text-gray-900">
-                        Project Owner
-                      </h3>
-                    </div>
-                    {isCurrentUserOwner() && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          editOwnerForm.reset({ owner: project?.owner || "" });
-                          setShowEditOwnerDialog(true);
-                        }}
-                        className="flex items-center gap-2"
-                      >
-                        <Edit className="h-4 w-4" />
-                        Change Owner
-                      </Button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-                    <div className="h-12 w-12 rounded-full bg-yellow-100 flex items-center justify-center">
-                      <User className="h-6 w-6 text-yellow-600" />
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-lg font-semibold text-gray-900">
-                        {ownerLoading
-                          ? "Loading..."
-                          : ownerData?.full_name
-                          ? ownerData.full_name
-                          : currentProject?.owner
-                          ? currentProject.owner
-                          : "No Owner"}
-                      </p>
-                      <p className="text-sm text-gray-600">
-                        {ownerLoading
-                          ? "Loading email..."
-                          : ownerData?.email
-                          ? ownerData.email
-                          : currentProject?.owner
-                          ? currentProject.owner
-                          : "No email"}
-                      </p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="inline-flex px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded">
-                          Project Owner
-                        </span>
-                        {ownerData?.designation && (
-                          <span className="text-xs text-gray-500">
-                            {ownerData.designation}
-                          </span>
-                        )}
-                        {ownerError && (
-                          <span className="text-xs text-red-500">
-                            (Error loading user details)
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Team Members Section */}
-                <div className="bg-white border border-gray-200 rounded-xl p-6">
-                  <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center gap-3">
-                      <Users className="h-6 w-6 text-blue-600" />
-                      <h3 className="text-xl font-semibold text-gray-900">
-                        Team Members
-                      </h3>
-                      <span className="inline-flex px-3 py-1 text-sm font-medium bg-blue-100 text-blue-800 rounded-full">
-                        {projectUsers?.length || 0} members
-                      </span>
-                    </div>
-                    <Button
-                      size="sm"
-                      className="bg-blue-600 hover:bg-blue-700"
-                      onClick={() => setShowAddMemberDialog(true)}
-                    >
-                      <Plus className="h-4 w-4 mr-1" />
-                      Add Member
-                    </Button>
-                  </div>
-
-                  {loadingUsers ? (
-                    <div className="flex items-center justify-center py-8">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                      <span className="ml-3 text-gray-600">
-                        Loading team members...
-                      </span>
-                    </div>
-                  ) : projectUsers && projectUsers.length > 0 ? (
-                    <div className="grid gap-4">
-                      {projectUsers.map((member: any, index: number) => (
-                        <div
-                          key={member.user || index}
-                          className="flex items-center gap-4 p-4 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 transition-colors"
-                        >
-                          <div className="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center overflow-hidden">
-                            {member.image ? (
-                              <img
-                                src={member.image}
-                                alt={member.full_name || member.user}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <span className="text-sm font-semibold text-blue-600">
-                                {(member.full_name || member.user || "U")
-                                  .charAt(0)
-                                  .toUpperCase()}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex-1">
-                            <p className="font-semibold text-gray-900">
-                              {member.full_name ||
-                                member.user ||
-                                "Unknown User"}
-                            </p>
-                            <p className="text-sm text-gray-600">
-                              {member.email || member.user || "No email"}
-                            </p>
-                            {member.project_status && (
-                              <p className="text-xs text-blue-600 mt-1">
-                                Status: {member.project_status}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded">
-                              Team Member
-                            </span>
-                            {member.view_attachments && (
-                              <span className="inline-flex px-2 py-1 text-xs font-medium bg-green-100 text-green-800 rounded">
-                                Can View Files
-                              </span>
-                            )}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="text-xs text-red-600 hover:text-red-700"
-                              onClick={() => handleRemoveMember(member.user)}
-                            >
-                              <Trash2 className="h-3 w-3 mr-1" />
-                              Remove
-                            </Button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-8">
-                      <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                      <p className="text-gray-600 text-lg font-medium">
-                        No team members added yet
-                      </p>
-                      <p className="text-gray-500 text-sm mt-2">
-                        Add team members to collaborate on this project
-                      </p>
-                      <Button
-                        className="mt-4 bg-blue-600 hover:bg-blue-700"
-                        onClick={() => setShowAddMemberDialog(true)}
-                      >
-                        <Plus className="h-4 w-4 mr-2" />
-                        Add First Member
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Project Statistics */}
-                <div className="bg-white border border-gray-200 rounded-xl p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                    Team Statistics
-                  </h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="text-center p-4 bg-blue-50 rounded-lg">
-                      <p className="text-2xl font-bold text-blue-600">
-                        {(projectUsers?.length || 0) + 1}
-                      </p>
-                      <p className="text-sm text-gray-600">Total Members</p>
-                    </div>
-                    <div className="text-center p-4 bg-green-50 rounded-lg">
-                      <p className="text-2xl font-bold text-green-600">1</p>
-                      <p className="text-sm text-gray-600">Project Owner</p>
-                    </div>
-                    <div className="text-center p-4 bg-purple-50 rounded-lg">
-                      <p className="text-2xl font-bold text-purple-600">
-                        {projectUsers?.length || 0}
-                      </p>
-                      <p className="text-sm text-gray-600">Team Members</p>
-                    </div>
-                    <div className="text-center p-4 bg-orange-50 rounded-lg">
-                      <p className="text-2xl font-bold text-orange-600">
-                        {project?.percent_complete || 0}%
-                      </p>
-                      <p className="text-sm text-gray-600">Progress</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <TeamManagement
+                project={project}
+                projectUsers={projectUsers}
+                loadingUsers={loadingUsers}
+                onRefreshUsers={refreshProject}
+                onRemoveMember={handleRemoveMember}
+                isCurrentUserOwner={isCurrentUserOwner}
+                ownerData={ownerData}
+                ownerLoading={ownerLoading}
+                ownerError={ownerError}
+                editOwnerForm={editOwnerForm}
+                setShowEditOwnerDialog={setShowEditOwnerDialog}
+              />
             )}
 
             {activeTab === "tasks" && (
-              <div className="bg-white border border-gray-200 rounded-xl p-6">
-                <ProjectTaskManagement
-                  projectName={project.name}
-                  onViewPhaseDetails={(phase) => {
-                    setSelectedPhase(phase);
-                    setActiveTab("phase-details");
-                  }}
-                  onViewTaskDetails={(task) => {
-                    setSelectedTask(task);
-                    setActiveTab("task-details");
-                  }}
-                  onViewSubTaskDetails={(subtask) => {
-                    setSelectedSubTask(subtask);
-                    setActiveTab("subtask-details");
-                  }}
-                />
+              <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
+                <div className="p-8">
+                  <ProjectTaskManagement
+                    projectName={project.name}
+                    onViewPhaseDetails={(phase) => {
+                      setSelectedPhase(phase);
+                      setActiveTab("phase-details");
+                    }}
+                    onViewTaskDetails={(task) => {
+                      setSelectedTask(task);
+                      setActiveTab("task-details");
+                    }}
+                    onViewSubTaskDetails={(subtask) => {
+                      setSelectedSubTask(subtask);
+                      setActiveTab("subtask-details");
+                    }}
+                  />
+                </div>
               </div>
             )}
 
             {activeTab === "phase-details" && selectedPhase && (
-              <div className="bg-white border border-gray-200 rounded-xl p-6">
-                <PhaseDetails
-                  phase={selectedPhase}
-                  projectName={project.name}
-                  onBack={() => setActiveTab("tasks")}
-                  onViewTaskDetails={(task) => {
-                    setSelectedTask(task);
-                    setActiveTab("task-details");
-                  }}
-                  onPhaseUpdated={async () => {
-                    refreshProject();
-                  }}
-                  onPhaseDeleted={async () => {
-                    refreshProject();
-                    setActiveTab("tasks");
-                    setSelectedPhase(null);
-                  }}
-                  onTaskCreated={async () => {
-                    refreshProject();
-                  }}
-                />
+              <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
+                <div className="p-8">
+                  <PhaseDetails
+                    phase={selectedPhase}
+                    projectName={project.name}
+                    onBack={() => setActiveTab("tasks")}
+                    onViewTaskDetails={(task) => {
+                      setSelectedTask(task);
+                      setActiveTab("task-details");
+                    }}
+                    onPhaseUpdated={async () => {
+                      refreshProject();
+                    }}
+                    onPhaseDeleted={async () => {
+                      refreshProject();
+                      setActiveTab("tasks");
+                      setSelectedPhase(null);
+                    }}
+                    onTaskCreated={async () => {
+                      refreshProject();
+                    }}
+                  />
+                </div>
               </div>
             )}
             {activeTab === "task-details" && selectedTask && (
-              <div className="bg-white border border-gray-200 rounded-xl p-6">
-                <TaskDetails
-                  task={selectedTask}
-                  projectName={project.name}
-                  onBack={() => setActiveTab("tasks")}
-                  onViewSubTaskDetails={(subtask) => {
-                    setSelectedSubTask(subtask);
-                    setActiveTab("subtask-details");
-                  }}
-                  onTaskUpdated={async () => {
-                    // Refresh project data when task is updated
-                    refreshProject();
-                    // Refresh task data to show updated information
-                    await handleRefreshTask();
-                  }}
-                  onTaskDeleted={async () => {
-                    // Refresh project data and go back to tasks when task is deleted
-                    refreshProject();
-                    setActiveTab("tasks");
-                    setSelectedTask(null);
-                  }}
-                />
+              <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
+                <div className="p-8">
+                  <TaskDetails
+                    task={selectedTask}
+                    projectName={project.name}
+                    onBack={() => setActiveTab("tasks")}
+                    onViewSubTaskDetails={(subtask) => {
+                      setSelectedSubTask(subtask);
+                      setActiveTab("subtask-details");
+                    }}
+                    onTaskUpdated={async () => {
+                      // Refresh project data when task is updated
+                      refreshProject();
+                      // Refresh task data to show updated information
+                      await handleRefreshTask();
+                    }}
+                    onTaskDeleted={async () => {
+                      // Refresh project data and go back to tasks when task is deleted
+                      refreshProject();
+                      setActiveTab("tasks");
+                      setSelectedTask(null);
+                    }}
+                  />
+                </div>
               </div>
             )}
 
             {activeTab === "subtask-details" && selectedSubTask && (
-              <div className="bg-white border border-gray-200 rounded-xl p-6">
-                <SubTaskDetails
-                  subtask={selectedSubTask}
-                  projectName={project.name}
-                  onBack={() => setActiveTab("tasks")}
-                  onSubTaskUpdated={async () => {
-                    // Refresh project data when subtask is updated
-                    refreshProject();
-                    // Refresh subtask data to show updated information
-                    await handleRefreshSubTask();
-                    // Refresh parent task data to update task progress
-                    if (selectedSubTask?.task) {
-                      await handleRefreshTaskByName(selectedSubTask.task);
-                    }
-                  }}
-                  onSubTaskDeleted={async () => {
-                    // Refresh project data and go back to tasks when subtask is deleted
-                    refreshProject();
-                    setActiveTab("tasks");
-                    setSelectedSubTask(null);
-                  }}
-                />
+              <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
+                <div className="p-8">
+                  <SubTaskDetails
+                    subtask={selectedSubTask}
+                    projectName={project.name}
+                    onBack={() => setActiveTab("tasks")}
+                    onSubTaskUpdated={async () => {
+                      // Refresh project data when subtask is updated
+                      refreshProject();
+                      // Refresh subtask data to show updated information
+                      await handleRefreshSubTask();
+                      // Refresh parent task data to update task progress
+                      if (selectedSubTask?.task) {
+                        await handleRefreshTaskByName(selectedSubTask.task);
+                      }
+                    }}
+                    onSubTaskDeleted={async () => {
+                      // Refresh project data and go back to tasks when subtask is deleted
+                      refreshProject();
+                      setActiveTab("tasks");
+                      setSelectedSubTask(null);
+                    }}
+                  />
+                </div>
               </div>
             )}
           </div>
 
-          <DrawerFooter className="px-0 mt-8 pt-6 border-t border-gray-200">
-            <div className="flex gap-4">
+          {/* Quick Actions Footer */}
+          <div className="mt-12 bg-white rounded-2xl shadow-lg border border-gray-100 p-8">
+            <h4 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-3">
+              <div className="h-8 w-8 bg-indigo-600 rounded-lg flex items-center justify-center">
+                <svg
+                  className="h-5 w-5 text-white"
+                  fill="currentColor"
+                  viewBox="0 0 20 20"
+                >
+                  <path
+                    fillRule="evenodd"
+                    d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              </div>
+              Quick Actions
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Button
                 variant="outline"
-                className="flex-1 h-12 text-lg font-semibold"
+                className="h-16 text-lg font-semibold bg-gradient-to-r from-green-50 to-emerald-50 hover:from-green-100 hover:to-emerald-100 border-green-300 text-green-700 hover:text-green-800"
                 onClick={() => setActiveTab("tasks")}
               >
-                View Tasks
+                <svg
+                  className="w-6 h-6 mr-3"
+                  fill="currentColor"
+                  viewBox="0 0 20 20"
+                >
+                  <path
+                    fillRule="evenodd"
+                    d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+                Manage Tasks
               </Button>
               <Button
                 variant="outline"
-                className="flex-1 h-12 text-lg font-semibold"
+                className="h-16 text-lg font-semibold bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border-blue-300 text-blue-700 hover:text-blue-800"
+                onClick={() => setActiveTab("team")}
               >
-                View Timeline
+                <Users className="w-6 h-6 mr-3" />
+                Team Overview
+              </Button>
+              <Button
+                variant="outline"
+                className="h-16 text-lg font-semibold bg-gradient-to-r from-purple-50 to-pink-50 hover:from-purple-100 hover:to-pink-100 border-purple-300 text-purple-700 hover:text-purple-800"
+                onClick={() => setActiveTab("overview")}
+              >
+                <BarChart3 className="w-6 h-6 mr-3" />
+                View Analytics
               </Button>
             </div>
-          </DrawerFooter>
+          </div>
         </div>
-        {/* Add Member Dialog */}
-        <AddTeamMemberDialog
-          isOpen={showAddMemberDialog}
-          onClose={() => setShowAddMemberDialog(false)}
-          projectName={project.name}
-          onSuccess={() => {
-            setTimeout(() => refreshProject(), 1000);
-          }}
-        />
-        {/* Edit Project Dialog */}
-        <EditProject
-          project={project}
-          isOpen={showEditProjectDialog}
-          onClose={() => setShowEditProjectDialog(false)}
-          onSuccess={handleEditSuccess}
-        />
+      </div>
 
-        {/* Delete Project Dialog */}
-        <DeleteProject
-          project={project}
-          isOpen={showDeleteProjectDialog}
-          onClose={() => setShowDeleteProjectDialog(false)}
-          onSuccess={handleDeleteSuccess}
-        />
-      </DrawerContent>
-    </Drawer>
+      {/* Add Member Dialog */}
+      <AddTeamMemberDialog
+        isOpen={showAddMemberDialog}
+        onClose={() => setShowAddMemberDialog(false)}
+        projectName={project.name}
+        onSuccess={() => {
+          setTimeout(() => refreshProject(), 1000);
+        }}
+      />
+
+      {/* Edit Project Dialog */}
+      <EditProject
+        project={project}
+        isOpen={showEditProjectDialog}
+        onClose={() => setShowEditProjectDialog(false)}
+        onSuccess={handleEditSuccess}
+      />
+
+      {/* Delete Project Dialog */}
+      <DeleteProject
+        project={project}
+        isOpen={showDeleteProjectDialog}
+        onClose={() => setShowDeleteProjectDialog(false)}
+        onSuccess={handleDeleteSuccess}
+      />
+    </div>
   );
 }

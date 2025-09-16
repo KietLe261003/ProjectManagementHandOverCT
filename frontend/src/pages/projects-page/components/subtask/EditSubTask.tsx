@@ -7,6 +7,7 @@ import { useFrappeGetDocList } from 'frappe-react-sdk';
 import { useProjectUsers } from '@/services/projectUsersService';
 import { useUpdateSubTask, useSubTaskAssignment } from '@/services/subTaskService';
 import { useTaskProgressCalculation } from '@/services/taskProgressService';
+import { toast } from "sonner";
 
 interface EditSubTaskProps {
   subtask: any;
@@ -39,6 +40,8 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
     assign_to: '', // Added assign_to field
   });
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   // Get current assignment
   const currentAssignment = existingToDos?.[0]?.allocated_to || '';
 
@@ -68,6 +71,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
     
     if (!subtask) return;
 
+    setIsSubmitting(true);
     try {
       // Prepare subtask data (exclude assign_to as it's not a subtask field)
       const { assign_to, ...subTaskData } = formData;
@@ -96,13 +100,34 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
         await calculateAndUpdateTaskProgress(subtask.task);
       }
       
+      // Show success message
+      toast.success("SubTask updated successfully", {
+        description: `SubTask "${formData.subject}" has been updated.`,
+      });
+      
       if (onSuccess) {
         onSuccess();
       }
       
       onClose();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error updating subtask:', err);
+      
+      // Show user-friendly error message
+      let errorMessage = "Failed to update subtask";
+      if (err?.message?.includes('modified')) {
+        errorMessage = 'The subtask has been modified by someone else. Please close and reopen the subtask to get the latest version.';
+      } else if (err?.message?.includes('permission')) {
+        errorMessage = 'You do not have permission to update this subtask.';
+      } else if (err?.message) {
+        errorMessage = err.message;
+      }
+      
+      toast.error("Failed to update subtask", {
+        description: errorMessage,
+      });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -137,6 +162,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
               onChange={(e) => handleInputChange('subject', e.target.value)}
               required
               placeholder="Enter subtask subject"
+              disabled={isSubmitting}
             />
           </div>
 
@@ -147,6 +173,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
               id="status"
               value={formData.status}
               onChange={(e) => handleInputChange('status', e.target.value)}
+              disabled={isSubmitting}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             >
               <option value="Open">Open</option>
@@ -164,6 +191,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
                 type="date"
                 value={formData.start_date}
                 onChange={(e) => handleInputChange('start_date', e.target.value)}
+                disabled={isSubmitting}
               />
             </div>
 
@@ -174,6 +202,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
                 type="date"
                 value={formData.end_date}
                 onChange={(e) => handleInputChange('end_date', e.target.value)}
+                disabled={isSubmitting}
               />
             </div>
           </div>
@@ -187,6 +216,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
               onChange={(e) => handleInputChange('description', e.target.value)}
               placeholder="Enter subtask description"
               rows={3}
+              disabled={isSubmitting}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
             />
           </div>
@@ -199,7 +229,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
               value={formData.assign_to}
               onChange={(e) => handleInputChange('assign_to', e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              disabled={usersLoading}
+              disabled={usersLoading || isSubmitting}
             >
               <option value="">Select user...</option>
               {projectUsers?.map((projectUser) => (
@@ -222,11 +252,11 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
           )}
 
           <DialogFooter className="flex gap-2">
-            <Button type="button" variant="outline" onClick={handleCancel}>
+            <Button type="button" variant="outline" onClick={handleCancel} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={updateLoading}>
-              {updateLoading ? 'Updating...' : 'Update SubTask'}
+            <Button type="submit" disabled={isSubmitting || updateLoading}>
+              {isSubmitting || updateLoading ? 'Updating...' : 'Update SubTask'}
             </Button>
           </DialogFooter>
         </form>
