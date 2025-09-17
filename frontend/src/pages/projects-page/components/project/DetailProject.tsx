@@ -24,6 +24,7 @@ import { PhaseDetails } from "../phase/PhaseDetails";
 import { TaskDetails } from "../task/TaskDetails";
 import { SubTaskDetails } from "../subtask/SubTaskDetails";
 import { TeamManagement } from "../team/TeamManagement";
+import ListDocument from "../documents/ListDocument";
 import EditProject from "./EditProject";
 import DeleteProject from "./DeleteProject";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
@@ -46,6 +47,7 @@ export function DetailProject({
     | "overview"
     | "tasks"
     | "team"
+    | "documents"
     | "phase-details"
     | "task-details"
     | "subtask-details"
@@ -542,6 +544,7 @@ export function DetailProject({
                 label: `Team (${(projectUsers?.length || 0) + 1})`,
                 icon: "👥",
               },
+              { id: "documents", label: "Documents", icon: "📄" },
               ...(selectedPhase
                 ? [
                     {
@@ -965,6 +968,14 @@ export function DetailProject({
                 editOwnerForm={editOwnerForm}
                 setShowEditOwnerDialog={setShowEditOwnerDialog}
               />
+            )}
+
+            {activeTab === "documents" && (
+              <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
+                <div className="p-8">
+                  <ListDocument projectName={project?.name} />
+                </div>
+              </div>
             )}
 
             {activeTab === "tasks" && (
