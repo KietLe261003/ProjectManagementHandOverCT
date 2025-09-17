@@ -1,8 +1,8 @@
-import React, { useState, useRef } from 'react';
+import  { useState, useRef } from 'react';
 import { Upload, Download, Trash2, File, FileText, Image, Archive, Eye, Link, ExternalLink, Search, ChevronLeft, ChevronRight, Edit3 } from 'lucide-react';
 import { useFrappePostCall, useFrappeGetDocList, useFrappeAuth, useFrappeUpdateDoc } from 'frappe-react-sdk';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
@@ -29,6 +29,7 @@ interface FileAttachmentsProps {
   allowUpload?: boolean;
   allowDelete?: boolean;
   className?: string;
+  filterByOwner?: boolean; // Filter files to show only current user's uploads
 }
 
 export function 
@@ -38,7 +39,8 @@ FileAttachments({
   title = "File Attachments",
   allowUpload = true,
   allowDelete = true,
-  className = ""
+  className = "",
+  filterByOwner = false
 }: FileAttachmentsProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -63,6 +65,10 @@ FileAttachments({
   const [newStatus, setNewStatus] = useState<'Nháp' | 'Chờ duyệt' | 'Đã duyệt'>('Nháp');
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
+  // Delete modal states
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [selectedDocument, setSelectedDocument] = useState<FileAttachment | null>(null);
+
   const { currentUser } = useFrappeAuth();
   
   // Fetch file attachments
@@ -75,6 +81,11 @@ FileAttachments({
     orderBy: { field: 'creation', order: 'desc' },
     limit: 0
   });
+
+  // Filter attachments by owner if filterByOwner is true
+  const filteredAttachments = filterByOwner && currentUser 
+    ? attachments?.filter(file => file.owner === currentUser) 
+    : attachments;
 
   // Fetch file status from status_File doctype
   const { data: fileStatuses, mutate: refreshFileStatuses } = useFrappeGetDocList<StatusFile>('status_File', {
@@ -90,8 +101,31 @@ FileAttachments({
     limit: 0
   });
 
+  // Fetch users to get full names
+  const { data: users } = useFrappeGetDocList('User', {
+    fields: ['name', 'email', 'full_name', 'first_name', 'last_name'],
+    filters: [],
+    limit: 0
+  });
+
   const { call: deleteFile } = useFrappePostCall('frappe.client.delete');
   const { updateDoc: updateStatusFile } = useFrappeUpdateDoc();
+
+  // Get user full name from email
+  const getUserFullName = (email: string) => {
+    if (email === 'Administrator') return 'Administrator';
+    
+    const user = users?.find(u => u.email === email || u.name === email);
+    if (user) {
+      // Return full_name if available, otherwise construct from first_name and last_name
+      if (user.full_name) return user.full_name;
+      if (user.first_name && user.last_name) return `${user.first_name} ${user.last_name}`;
+      if (user.first_name) return user.first_name;
+    }
+    
+    // Fallback to email if no user found or no name available
+    return email;
+  };
 
   // Get original file name without hash
   const getOriginalFileName = (file: FileAttachment) => {
@@ -124,11 +158,6 @@ FileAttachments({
     // Check if current user is a team leader of any team
     if (teams) {
       const isTeamLeader = teams.some(team => team.teamlead === currentUser);
-      console.log('Team leadership check:', {
-        currentUser,
-        teams: teams.map(t => ({ name: t.name, teamlead: t.teamlead })),
-        isTeamLeader
-      });
       return isTeamLeader;
     }
     
@@ -161,7 +190,6 @@ FileAttachments({
         await updateStatusFile('status_File', existingStatus.name, {
           status: newStatusValue
         });
-        console.log(`Updated status for file ${file.name} to ${newStatusValue}`);
       } else {
         // Create new status record
         const response = await fetch('/api/method/frappe.client.insert', {
@@ -183,7 +211,6 @@ FileAttachments({
           throw new Error('Failed to create status record');
         }
         
-        console.log(`Created status record for file ${file.name} with status ${newStatusValue}`);
       }
       
       // Refresh file statuses
@@ -255,116 +282,26 @@ FileAttachments({
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
-  // Handle file upload
-  const handleFileUpload = async (files: FileList) => {
-    if (!files || files.length === 0) return;
-
-    // Check file sizes before upload
-    const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB in bytes
-    const oversizedFiles = Array.from(files).filter(file => file.size > MAX_FILE_SIZE);
-    
-    if (oversizedFiles.length > 0) {
-      const fileNames = oversizedFiles.map(f => f.name).join(', ');
-      // Use setTimeout to avoid immediate conflict with any system notifications
-      setTimeout(() => {
-        toast.error(`File(s) too large: ${fileNames}. Maximum size is 25MB per file.`);
-      }, 100);
-      return;
-    }
-
-    setIsUploading(true);
-    let successCount = 0;
-    let errorCount = 0;
-    
-    try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const formData = new FormData();
-        
-        formData.append('file', file);
-        formData.append('doctype', doctype);
-        formData.append('docname', docname);
-        formData.append('is_private', '0');
-
-        try {
-          // Use fetch directly for file upload as frappe-react-sdk might not handle FormData correctly
-          const response = await fetch('/api/method/upload_file', {
-            method: 'POST',
-            body: formData,
-            credentials: 'include', // Important for session authentication
-          });
-
-          if (!response.ok) {
-            const errorText = await response.text();
-            // Check if it's a size limit error
-            if (errorText.includes('too large') || errorText.includes('size') || response.status === 413) {
-              throw new Error(`File "${file.name}" is too large. Maximum size is 25MB.`);
-            }
-            throw new Error(`Upload failed for "${file.name}": ${response.statusText}`);
-          }
-          
-          // Try to parse response JSON, but don't fail if it's not JSON
-          let responseData;
-          try {
-            responseData = await response.json();
-          } catch (jsonError) {
-            // Response might not be JSON, that's okay for file upload
-            console.log('Response is not JSON, assuming success');
-          }
-          
-          // Check for errors in response if we have JSON data
-          if (responseData?.message?.error) {
-            throw new Error(`Upload failed for "${file.name}": ${responseData.message.error}`);
-          }
-          
-          successCount++;
-        } catch (fileError) {
-          console.error(`Error uploading file ${file.name}:`, fileError);
-          const errorMessage = fileError instanceof Error ? fileError.message : String(fileError);
-          
-          // Only show specific error messages for client-side validation
-          // Don't show server errors to avoid duplicates with ERPNext notifications
-          if (errorMessage.includes('too large') || errorMessage.includes('25MB')) {
-            // Only show if it's a client-side size check, not server response
-            if (file.size > MAX_FILE_SIZE) {
-              setTimeout(() => {
-                toast.error(errorMessage);
-              }, 100);
-            }
-          }
-          errorCount++;
-        }
-      }
-      
-      // Refresh attachments list only once with a small delay
-      setTimeout(async () => {
-        await refreshAttachments();
-      }, 500); // Reduced delay
-      
-    } catch (error) {
-       toast.error('Failed to upload file(s)');
-    } finally {
-      setIsUploading(false);
-    }
+  // Handle file delete
+  const handleFileDelete = (file: FileAttachment) => {
+    setSelectedDocument(file);
+    setIsDeleteModalOpen(true);
   };
 
-  // Handle file delete
-  const handleFileDelete = async (file: FileAttachment) => {
-    if (!confirm(`Are you sure you want to delete "${getOriginalFileName(file)}"?`)) {
-      return;
-    }
+  // Handle actual delete
+  const handleDelete = async () => {
+    if (!selectedDocument) return;
 
     try {
       // First, find and delete any status_File records linked to this file
       if (fileStatuses) {
-        const statusRecord = fileStatuses.find(s => s.file_name === file.name);
+        const statusRecord = fileStatuses.find(s => s.file_name === selectedDocument.name);
         if (statusRecord) {
           try {
             await deleteFile({
               doctype: 'status_File',
               name: statusRecord.name
             });
-            console.log(`Deleted status record: ${statusRecord.name}`);
           } catch (statusError) {
             console.error('Error deleting status record:', statusError);
             // Continue with file deletion even if status deletion fails
@@ -375,14 +312,16 @@ FileAttachments({
       // Then delete the main file record
       await deleteFile({
         doctype: 'File',
-        name: file.name
+        name: selectedDocument.name
       });
-      
-      console.log(`Deleted file: ${file.name}`);
-      
+            
       // Refresh the attachments list and file statuses after deletion
       await refreshAttachments();
       await refreshFileStatuses();
+      
+      // Close modal and reset state
+      setIsDeleteModalOpen(false);
+      setSelectedDocument(null);
       
       // Don't show toast notification to avoid duplicate with ERPNext notification
       // ERPNext automatically shows a success notification when file is deleted
@@ -464,7 +403,6 @@ FileAttachments({
           });
           
           if (statusResponse.ok) {
-            console.log(`Status record created for link: ${attachedFileName} with status: ${linkStatus}`);
           } else {
             console.error(`Failed to create status for link: ${attachedFileName}`, await statusResponse.text());
           }
@@ -542,7 +480,6 @@ FileAttachments({
           try {
             responseData = await response.json();
           } catch (jsonError) {
-            console.log('Response is not JSON, assuming success');
           }
           
           if (responseData?.message?.error) {
@@ -582,7 +519,6 @@ FileAttachments({
       
       // Create status records for uploaded files
       if (uploadedFileNames.length > 0) {
-        console.log('Creating status records for files:', uploadedFileNames);
         let statusCreateCount = 0;
         
         for (const fileName of uploadedFileNames) {
@@ -604,7 +540,6 @@ FileAttachments({
             
             if (statusResponse.ok) {
               statusCreateCount++;
-              console.log(`Status record created for file: ${fileName} with status: ${status}`);
             } else {
               console.error(`Failed to create status for file: ${fileName}`, await statusResponse.text());
             }
@@ -613,7 +548,6 @@ FileAttachments({
           }
         }
         
-        console.log(`Created ${statusCreateCount} status records out of ${uploadedFileNames.length} files`);
       }
       
       // Refresh attachments list and file statuses
@@ -633,16 +567,6 @@ FileAttachments({
         dialogFileInputRef.current.value = '';
       }
     }
-  };
-
-  // Handle file input change
-  const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      await handleFileUpload(files);
-    }
-    // Clear the input after handling to allow re-selecting the same file
-    e.target.value = '';
   };
 
   // Handle file preview
@@ -674,20 +598,33 @@ FileAttachments({
 
   // Check if user can delete file
   const canDeleteFile = (file: FileAttachment) => {
-    return allowDelete && (file.owner === currentUser || currentUser === 'Administrator');
+    if (!allowDelete) return false;
+    
+    // Administrator can delete all files
+    if (currentUser === 'Administrator') return true;
+    
+    // Team Leaders can delete all files
+    if (teams) {
+      const isTeamLeader = teams.some(team => team.teamlead === currentUser);
+      if (isTeamLeader) return true;
+    }
+    
+    // File owner can delete their own files
+    return file.owner === currentUser;
   };
 
   // Filter and paginate files
   const getFilteredAndPaginatedFiles = () => {
-    if (!attachments) return { paginatedFiles: [], totalFiles: 0, totalPages: 0 };
+    if (!filteredAttachments) return { paginatedFiles: [], totalFiles: 0, totalPages: 0 };
 
     // Filter files based on search term
-    const filteredFiles = attachments.filter(file => {
+    const filteredFiles = filteredAttachments.filter(file => {
       const fileName = getOriginalFileName(file).toLowerCase();
       const owner = file.owner.toLowerCase();
+      const ownerFullName = getUserFullName(file.owner).toLowerCase();
       const search = searchTerm.toLowerCase();
       
-      return fileName.includes(search) || owner.includes(search);
+      return fileName.includes(search) || owner.includes(search) || ownerFullName.includes(search);
     });
 
     // Calculate pagination
@@ -764,9 +701,9 @@ FileAttachments({
         <h3 className="text-xl font-semibold text-gray-900 flex items-center gap-2">
           <File className="h-5 w-5" />
           {title}
-          {attachments && (
+          {filteredAttachments && (
             <span className="inline-flex px-2 py-1 text-sm font-medium bg-blue-100 text-blue-800 rounded-full">
-              {attachments.length}
+              {filteredAttachments.length}
             </span>
           )}
         </h3>
@@ -780,7 +717,7 @@ FileAttachments({
               className="bg-blue-600 hover:bg-blue-700"
             >
               <Upload className="h-4 w-4 mr-1" />
-              {isUploading ? 'Uploading...' : 'Upload Files'}
+              {isUploading ? 'Uploading...' : 'Upload Documents'}
             </Button>
             <Button
               size="sm"
@@ -813,7 +750,7 @@ FileAttachments({
       </div>
 
       {/* Search Bar */}
-      {attachments && attachments.length > 0 && (
+      {filteredAttachments && filteredAttachments.length > 0 && (
         <div className="mb-4">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
@@ -844,7 +781,7 @@ FileAttachments({
       {/* File List */}
       {!isLoading && (
         <>
-          {attachments && attachments.length > 0 ? (
+          {filteredAttachments && filteredAttachments.length > 0 ? (
             <div className="space-y-3">
               {/* Header */}
               <div className="flex items-center gap-4 p-4 bg-gray-100 border border-gray-200 rounded-lg font-medium text-sm text-gray-700">
@@ -888,7 +825,7 @@ FileAttachments({
                       </div>
                       <div>
                         <p className="text-sm text-gray-900">
-                          {file.owner}
+                          {getUserFullName(file.owner)}
                         </p>
                       </div>
                       <div>
@@ -1024,8 +961,8 @@ FileAttachments({
               <p className="text-gray-600 text-lg font-medium">No files attached</p>
               <p className="text-gray-500 text-sm mt-2">
                 {allowUpload 
-                  ? "Upload files to attach them to this project" 
-                  : "No files have been attached to this project"
+                  ? "Upload Documents to attach them to this project" 
+                  : "No documents have been attached to this project"
                 }
               </p>
             </div>
@@ -1039,7 +976,7 @@ FileAttachments({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Upload className="h-5 w-5" />
-              Upload Files
+              Upload Documents
             </DialogTitle>
           </DialogHeader>
           
@@ -1116,7 +1053,7 @@ FileAttachments({
                 ) : (
                   <>
                     <Upload className="h-4 w-4 mr-2" />
-                    Upload Files
+                    Upload Documents
                   </>
                 )}
               </Button>
@@ -1297,7 +1234,7 @@ FileAttachments({
                   value="Đã duyệt" 
                   disabled={!canSetApprovedStatus('Đã duyệt')}
                 >
-                  Đã duyệt {!canSetApprovedStatus('Đã duyệt') ? '(Chỉ Team Leader/Admin)' : ''}
+                  Đã duyệt {!canSetApprovedStatus('Đã duyệt') ? '(Chỉ Team Leader)' : ''}
                 </option>
               </select>
               
@@ -1339,6 +1276,30 @@ FileAttachments({
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>Delete Document</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete "{selectedDocument ? getOriginalFileName(selectedDocument) : ''}"? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDeleteModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleDelete}
+              variant="destructive"
+            >
+              Delete Document
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
