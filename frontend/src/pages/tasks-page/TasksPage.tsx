@@ -3,7 +3,7 @@ import { useUserAssignedTasks} from "../../services";
 import { useTeamData } from "../../hooks/useTeamData";
 import { useUserRoles } from "../../hooks/useUserRoles";
 import type { TaskItem } from "@/types";
-import EditTaskModal from "./components/EditTaskModal";
+import EditTask from "../projects-page/components/task/EditTask";
 import "./TasksPage.css";
 import HeaderTask from "./components/HeaderTask";
 import UserTasksView from './components/UserTasksView';
@@ -36,7 +36,6 @@ export const TasksPage: React.FC = () => {
   // Get current user and check their roles
   const { currentUser: authUser } = useFrappeAuth();
   const { hasProjectsManager, isAdministrator } = useUserRoles();
-  console.log("User Roles:", { hasProjectsManager, isAdministrator });
   const isAdmin = authUser === "Administrator" || isAdministrator;
   const isProjectsManager = hasProjectsManager;
   
@@ -160,6 +159,23 @@ export const TasksPage: React.FC = () => {
     setEditModalOpen(true);
   };
 
+  // Transform TaskItem to format expected by EditTask
+  const transformTaskForEdit = (taskItem: TaskItem | null) => {
+    if (!taskItem) return null;
+    
+    return {
+      name: taskItem.referenceName,
+      subject: taskItem.title,
+      status: taskItem.status,
+      priority: taskItem.priority,
+      exp_start_date: taskItem.startDate,
+      exp_end_date: taskItem.endDate || taskItem.dueDate,
+      progress: taskItem.taskProgress || 0,
+      description: taskItem.description,
+      project: taskItem.project
+    };
+  };
+
   // Handle modal close
   const handleModalClose = () => {
     setEditModalOpen(false);
@@ -228,12 +244,12 @@ export const TasksPage: React.FC = () => {
       </div>
 
       {/* Edit Task Modal */}
-      <EditTaskModal
-        task={selectedTaskForEdit}
+      <EditTask
+        task={transformTaskForEdit(selectedTaskForEdit)}
+        projectName={selectedTaskForEdit?.project || ''}
         isOpen={editModalOpen}
         onClose={handleModalClose}
         onSuccess={handleModalSuccess}
-        isLeader={role === 'Leader'}
       />
     </div>
   );
