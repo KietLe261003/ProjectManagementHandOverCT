@@ -322,7 +322,7 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
       <FileAttachments
         doctype="SubTask"
         docname={subtask.name}
-        title="SubTask Files"
+        title="SubTask Documents"
         allowUpload={true}
         allowDelete={true}
         className="mt-8"

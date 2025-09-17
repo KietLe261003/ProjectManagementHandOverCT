@@ -429,7 +429,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
       <FileAttachments
         doctype="Task"
         docname={task.name}
-        title="Task Files"
+        title="Task Documents"
         allowUpload={true}
         allowDelete={true}
         className="mt-8"
