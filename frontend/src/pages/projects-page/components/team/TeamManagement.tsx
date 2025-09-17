@@ -12,7 +12,9 @@ import {
 } from "lucide-react"
 
 import { AddTeamMemberDialog } from "../project/AddTeamMemberDialog"
+import { MemberDetailModal } from "./MemberDetailModal"
 import { useFrappeGetDoc } from 'frappe-react-sdk'
+import { useUserRoles } from '@/hooks/useUserRoles'
 
 interface TeamMember {
   user: string
@@ -55,7 +57,10 @@ export function TeamManagement({
   const [showAddMemberDialog, setShowAddMemberDialog] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
   const [filterStatus, setFilterStatus] = useState("all")
-  const { data: infoOwner, error, isLoading } = useFrappeGetDoc(
+  const [selectedMember, setSelectedMember] = useState<{user: string, name?: string} | null>(null)
+  const {roles}=useUserRoles();
+  const hasProjectManager = roles.includes('Project Manager') || roles.includes('Administrator');
+  const { data: infoOwner } = useFrappeGetDoc(
     'User',     // doctype
     project.owner      // name trong User doctype thường chính là email
   )
@@ -249,7 +254,8 @@ export function TeamManagement({
               {filteredMembers.map((member: any, index: number) => (
                 <div
                   key={member.user || index}
-                  className="flex items-center justify-between p-6 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 hover:border-slate-300 transition-all duration-200"
+                  className="flex items-center justify-between p-6 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 hover:border-slate-300 transition-all duration-200 cursor-pointer"
+                  onClick={() => setSelectedMember({user: member.user, name: member.full_name || member.user})}
                 >
                   <div className="flex items-center gap-4">
                     <div className="h-14 w-14 rounded-xl bg-slate-100 flex items-center justify-center overflow-hidden shadow-sm border border-slate-200">
@@ -298,7 +304,10 @@ export function TeamManagement({
                       size="sm"
                       variant="outline"
                       className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-300"
-                      onClick={() => onRemoveMember(member.user)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onRemoveMember(member.user)
+                      }}
                     >
                       <Trash2 className="h-4 w-4 mr-2" />
                       Remove
@@ -363,6 +372,16 @@ export function TeamManagement({
           setShowAddMemberDialog(false)
         }}
       />
+
+      {/* Member Detail Modal */}
+      {selectedMember && hasProjectManager && (
+        <MemberDetailModal
+          isOpen={!!selectedMember}
+          onClose={() => setSelectedMember(null)}
+          memberUser={selectedMember.user}
+          memberName={selectedMember.name}
+        />
+      )}
     </div>
   )
 }

@@ -78,7 +78,6 @@ export function useUserRoles(): UserRolesData {
           }
         }
 
-        // Method 3: Manual API call using fetch as last resort
         try {
           const response = await fetch('/api/method/todo.api.get_current_user_roles', {
             method: 'GET',
@@ -123,7 +122,6 @@ export function useUserRoles(): UserRolesData {
         } else if (error && typeof error === 'object') {
           errorMessage = JSON.stringify(error);
         }
-                
         // Final fallback: basic Administrator check
         setRolesData({
           roles: [],
