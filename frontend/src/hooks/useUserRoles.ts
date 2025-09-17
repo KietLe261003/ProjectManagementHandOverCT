@@ -81,8 +81,6 @@ export function useUserRoles(): UserRolesData {
           }
         }
 
-        // Method 3: Manual API call using fetch as last resort
-        console.log('Client-side role check failed, trying manual API call...');
         try {
           const response = await fetch('/api/method/todo.api.get_current_user_roles', {
             method: 'GET',
@@ -97,7 +95,6 @@ export function useUserRoles(): UserRolesData {
           }
           
           const data = await response.json();
-          console.log('Manual API response:', data);
           
           if (data?.message?.success) {
             const result = data.message;
@@ -128,9 +125,6 @@ export function useUserRoles(): UserRolesData {
         } else if (error && typeof error === 'object') {
           errorMessage = JSON.stringify(error);
         }
-        
-        console.log('Processed error message:', errorMessage);
-        
         // Final fallback: basic Administrator check
         setRolesData({
           roles: [],

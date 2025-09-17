@@ -14,6 +14,7 @@ import {
 import { AddTeamMemberDialog } from "../project/AddTeamMemberDialog"
 import { MemberDetailModal } from "./MemberDetailModal"
 import { useFrappeGetDoc } from 'frappe-react-sdk'
+import { useUserRoles } from '@/hooks/useUserRoles'
 
 interface TeamMember {
   user: string
@@ -57,7 +58,8 @@ export function TeamManagement({
   const [searchQuery, setSearchQuery] = useState("")
   const [filterStatus, setFilterStatus] = useState("all")
   const [selectedMember, setSelectedMember] = useState<{user: string, name?: string} | null>(null)
-  
+  const {roles}=useUserRoles();
+  const hasProjectManager = roles.includes('Project Manager') || roles.includes('Administrator');
   const { data: infoOwner } = useFrappeGetDoc(
     'User',     // doctype
     project.owner      // name trong User doctype thường chính là email
@@ -372,7 +374,7 @@ export function TeamManagement({
       />
 
       {/* Member Detail Modal */}
-      {selectedMember && (
+      {selectedMember && hasProjectManager && (
         <MemberDetailModal
           isOpen={!!selectedMember}
           onClose={() => setSelectedMember(null)}

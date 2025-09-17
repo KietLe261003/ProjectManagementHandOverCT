@@ -1,31 +1,27 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useFrappeGetDocList } from 'frappe-react-sdk'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+  WideDialog,
+  WideDialogContent,
+  WideDialogHeader,
+  WideDialogTitle,
+} from "@/components/ui/wide-dialog"
 import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import {
   User,
   Briefcase,
   CheckCircle,
   Clock,
-  Calendar,
   AlertCircle,
   FolderOpen,
-  X,
-  Mail
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react"
 
 import type { MemberDetailModalProps, MemberProject, MemberTask } from '@/types/TeamTypes'
 import { useTeamData } from '@/hooks/useTeamData'
-import { useUserRoles } from '@/hooks/useUserRoles'
 
 export function MemberDetailModal({ 
   isOpen, 
@@ -33,8 +29,9 @@ export function MemberDetailModal({
   memberUser, 
   memberName 
 }: MemberDetailModalProps) {
-  const { hasProjectsManager } = useUserRoles()
-
+  // State for managing expanded projects
+  const [expandedProjects, setExpandedProjects] = useState<{ [key: string]: boolean }>({})
+  
   // Use the same team data logic as AdminTaskView
   const { allTransformedTasks, isLoading: teamTasksLoading } = useTeamData({
     team: '' // Empty team to get all users data like AdminTaskView
@@ -68,8 +65,8 @@ export function MemberDetailModal({
 
     const member = memberInfo?.[0] || {}
 
-    // If user is Project Manager, try to load real data
-    if (hasProjectsManager && allTransformedTasks && projectsList) {
+    // Only use real data - no fallback to sample data
+    if (allTransformedTasks && projectsList) {
       try {
         // Filter real tasks assigned to this member
         const memberTasks = allTransformedTasks.filter(task => 
@@ -124,84 +121,14 @@ export function MemberDetailModal({
           totalTasksCount
         }
       } catch (error) {
-        console.warn('Error loading real data, falling back to sample data:', error)
+        console.warn('Error loading real data:', error)
+        return null
       }
     }
 
-    // Fallback to sample data
-    const sampleTasks = [
-      {
-        name: `TASK-001`,
-        subject: `Phát triển tính năng cho ${memberName || memberUser}`,
-        status: 'Working',
-        priority: 'High',
-        project: 'PROJ-001',
-        progress: 75,
-        exp_start_date: '2024-01-01',
-        exp_end_date: '2024-12-31',
-        description: `Task được giao cho ${memberName || memberUser}`
-      },
-      {
-        name: `TASK-002`,
-        subject: `Kiểm thử và triển khai`,
-        status: 'Completed',
-        priority: 'Medium',
-        project: 'PROJ-002',
-        progress: 100,
-        exp_start_date: '2024-02-01',
-        exp_end_date: '2024-11-30',
-        description: 'Task đã hoàn thành'
-      }
-    ]
-
-    // Add more sample tasks to match the count shown in admin (32 tasks)
-    const additionalTasks = Array.from({ length: 30 }, (_, index) => ({
-      name: `TASK-${String(index + 3).padStart(3, '0')}`,
-      subject: `Công việc ${index + 3} - ${memberName || memberUser}`,
-      status: index % 3 === 0 ? 'Completed' : index % 3 === 1 ? 'Working' : 'Open',
-      priority: index % 3 === 0 ? 'High' : index % 3 === 1 ? 'Medium' : 'Low',
-      project: `PROJ-${String((index % 6) + 1).padStart(3, '0')}`,
-      progress: index % 3 === 0 ? 100 : Math.floor(Math.random() * 80) + 10,
-      exp_start_date: '2024-01-01',
-      exp_end_date: '2024-12-31',
-      description: `Mô tả công việc ${index + 3}`
-    }))
-
-    const allMemberTasks = [...sampleTasks, ...additionalTasks]
-
-    // Create sample projects (6 projects as shown in admin)
-    const sampleProjects = Array.from({ length: 6 }, (_, index) => ({
-      name: `PROJ-${String(index + 1).padStart(3, '0')}`,
-      title: `Dự án ${index + 1} - ${memberName || memberUser}`,
-      status: index < 4 ? 'Open' : 'Completed',
-      priority: index % 3 === 0 ? 'High' : index % 3 === 1 ? 'Medium' : 'Low',
-      percent_complete: index < 4 ? Math.floor(Math.random() * 80) + 10 : 100,
-      expected_start_date: '2024-01-01',
-      expected_end_date: '2024-12-31',
-      department: 'Engineering'
-    }))
-
-    const projects: MemberProject[] = sampleProjects
-    const tasks: MemberTask[] = allMemberTasks
-
-    const activeProjectsCount = projects.filter(p => p.status !== 'Completed' && p.status !== 'Cancelled').length
-    const completedTasksCount = tasks.filter(t => t.status === 'Completed').length
-    const totalTasksCount = tasks.length
-
-    return {
-      member: {
-        user: memberUser,
-        full_name: member.full_name || memberName,
-        email: member.email,
-        image: member.user_image,
-      },
-      projects,
-      tasks,
-      activeProjectsCount,
-      completedTasksCount,
-      totalTasksCount
-    }
-  }, [isOpen, memberInfo, memberUser, memberName, hasProjectsManager]) // Removed allTransformedTasks and projectsList to prevent infinite loop
+    // Return null if no data is available
+    return null
+  }, [isOpen, memberInfo, memberUser, memberName, allTransformedTasks, projectsList])
 
   // Reset memberData when modal is closed
   useEffect(() => {
@@ -245,10 +172,10 @@ export function MemberDetailModal({
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
-          <DialogTitle className="text-2xl font-bold flex items-center gap-3">
+    <WideDialog open={isOpen} onOpenChange={onClose}>
+      <WideDialogContent>
+        <WideDialogHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+          <WideDialogTitle className="text-2xl font-bold flex items-center gap-3">
             <div className="h-12 w-12 rounded-full bg-slate-100 flex items-center justify-center overflow-hidden">
               {memberData?.member.image ? (
                 <img
@@ -260,231 +187,251 @@ export function MemberDetailModal({
                 <User className="h-6 w-6 text-slate-600" />
               )}
             </div>
-            {memberData?.member.full_name || memberData?.member.user || "Member Details"}
-          </DialogTitle>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            <X className="h-4 w-4" />
-          </Button>
-        </DialogHeader>
+            <div className='flex flex-col'>
+              {memberData?.member.full_name ||
+              memberData?.member.user ||
+              "Member Details"}
+               <span className='text-sm text-slate-500'>{memberData?.member.email}</span>
+            </div>
+          </WideDialogTitle>
+        </WideDialogHeader>
 
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
               <div className="animate-spin rounded-full h-12 w-12 border-4 border-slate-300 border-t-slate-600 mx-auto mb-4"></div>
-              <p className="text-lg font-medium text-slate-600">Loading member details...</p>
+              <p className="text-lg font-medium text-slate-600">
+                Loading member details...
+              </p>
             </div>
           </div>
         ) : memberData ? (
           <div className="space-y-6">
             {/* Member Overview */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 mb-2">
-                    <FolderOpen className="h-4 w-4 text-blue-600" />
-                    <span className="font-medium text-sm">Active Projects</span>
-                  </div>
-                  <div className="text-2xl font-bold text-blue-600">
-                    {memberData.activeProjectsCount}
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 mb-2">
-                    <CheckCircle className="h-4 w-4 text-green-600" />
-                    <span className="font-medium text-sm">Completed Tasks</span>
-                  </div>
-                  <div className="text-2xl font-bold text-green-600">
-                    {memberData.completedTasksCount}
+              <Card className="h-10 flex justify-center items-center gap-2 p-0">
+                <CardContent className="h-full w-full py-2 px-2">
+                  <div className="h-full w-full flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <FolderOpen className="h-4 w-4 text-blue-600" />
+                      <span className="text-sm font-medium leading-none">
+                        Dự án đang hoạt động
+                      </span>
+                    </div>
+                    <span className="text-lg font-bold text-blue-600 leading-none">
+                      {memberData.activeProjectsCount}
+                    </span>
                   </div>
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Briefcase className="h-4 w-4 text-purple-600" />
-                    <span className="font-medium text-sm">Total Tasks</span>
+              <Card className="h-10 flex justify-center items-center gap-2 p-0">
+                <CardContent className="h-full h-full w-full py-2 px-2">
+                  <div className="h-full flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="h-4 w-4 text-green-600" />
+                      <span className="text-sm font-medium leading-none">
+                        Tasks
+                      </span>
+                    </div>
+                    <span className="text-lg font-bold text-green-600 leading-none">
+                      {memberData.completedTasksCount}
+                    </span>
                   </div>
-                  <div className="text-2xl font-bold text-purple-600">
-                    {memberData.totalTasksCount}
+                </CardContent>
+              </Card>
+
+              <Card className="h-10 flex justify-center items-center gap-2 p-0">
+                <CardContent className="h-full h-full w-full py-2 px-2">
+                  <div className="h-full flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Briefcase className="h-4 w-4 text-purple-600" />
+                      <span className="text-sm font-medium leading-none">
+                        Total Tasks
+                      </span>
+                    </div>
+                    <span className="text-lg font-bold text-purple-600 leading-none">
+                      {memberData.totalTasksCount}
+                    </span>
                   </div>
                 </CardContent>
               </Card>
             </div>
-
-            {/* Contact Information */}
-            {memberData.member.email && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <Mail className="h-5 w-5" />
-                    Contact Information
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-center gap-2 text-slate-600">
-                    <Mail className="h-4 w-4" />
-                    <span>{memberData.member.email}</span>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Tabs for Projects and Tasks */}
-            <Tabs defaultValue="projects" className="w-full">
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="projects" className="flex items-center gap-2">
-                  <FolderOpen className="h-4 w-4" />
-                  Projects ({memberData.projects.length})
-                </TabsTrigger>
-                <TabsTrigger value="tasks" className="flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4" />
-                  Tasks ({memberData.tasks.length})
-                </TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="projects" className="space-y-4">
-                {memberData.projects.length > 0 ? (
-                  <div className="space-y-4">
-                    {memberData.projects.map((project: MemberProject) => (
-                      <Card key={project.name} className="hover:shadow-md transition-shadow">
-                        <CardContent className="p-4">
-                          <div className="flex items-start justify-between mb-3">
-                            <div className="flex-1">
-                              <h4 className="font-semibold text-lg mb-1">{project.title}</h4>
-                              <p className="text-sm text-slate-600 mb-2">{project.name}</p>
-                              {project.department && (
-                                <p className="text-sm text-slate-500">Department: {project.department}</p>
+            {/* Projects with Tasks Dropdown */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 mb-4">
+                <FolderOpen className="h-5 w-5 text-blue-600" />
+                <h3 className="text-lg font-semibold">Dự án & Công việc (tham gia {memberData.projects.length} dự án, {memberData.tasks.length} công việc)</h3>
+              </div> 
+              {memberData.projects.length > 0 ? (
+                <div className="space-y-4">
+                  {memberData.projects.map((project: MemberProject) => {
+                    // Get tasks for this project
+                    const projectTasks = memberData.tasks.filter((task: MemberTask) => task.project === project.name);
+                    const isExpanded = expandedProjects[project.name] || false;
+                    
+                    return (
+                      <Card key={project.name} className="overflow-hidden p-0">
+                        {/* Project Header - Clickable to expand/collapse */}
+                        <CardContent 
+                          className="p-3 cursor-pointer hover:bg-slate-50 transition-colors"
+                          onClick={() => setExpandedProjects(prev => ({
+                            ...prev,
+                            [project.name]: !prev[project.name]
+                          }))}
+                        >
+                          <div className="flex items-center justify-between gap-4">
+                            {/* Left side - Project info with expand icon */}
+                            <div className="flex items-center gap-3 flex-1 min-w-0">
+                              {isExpanded ? (
+                                <ChevronDown className="h-4 w-4 text-slate-600 flex-shrink-0" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4 text-slate-600 flex-shrink-0" />
                               )}
+                              <div className="flex-1 min-w-0">
+                                <h4 className="font-semibold text-base truncate">
+                                  {project.title}
+                                </h4>
+                                <p className="text-xs text-slate-500 truncate">
+                                  {project.name} {project.department && `• ${project.department}`}
+                                  {projectTasks.length > 0 && ` • ${projectTasks.length} tasks`}
+                                </p>
+                              </div>
                             </div>
-                            <div className="flex gap-2">
+                            
+                            {/* Center - Progress */}
+                            {project.percent_complete !== undefined && (
+                              <div className="flex items-center gap-2 min-w-0 flex-shrink-0">
+                                <Progress
+                                  value={project.percent_complete}
+                                  className="h-2 w-16"
+                                />
+                                <span className="text-xs text-slate-600 w-8 text-right">
+                                  {project.percent_complete}%
+                                </span>
+                              </div>
+                            )}
+                            
+                            {/* Right side - Badges and dates */}
+                            <div className="flex items-center gap-2 flex-shrink-0">
                               {project.status && (
-                                <Badge className={getStatusColor(project.status)}>
+                                <Badge
+                                  className={`${getStatusColor(project.status)} text-xs px-2 py-1`}
+                                >
                                   {project.status}
                                 </Badge>
                               )}
                               {project.priority && (
-                                <Badge className={getPriorityColor(project.priority)}>
+                                <Badge
+                                  className={`${getPriorityColor(project.priority)} text-xs px-2 py-1`}
+                                >
                                   {project.priority}
                                 </Badge>
                               )}
+                              {project.expected_end_date && (
+                                <div className="flex items-center gap-1 text-xs text-slate-500">
+                                  <Clock className="h-3 w-3" />
+                                  <span className="whitespace-nowrap">
+                                    {new Date(project.expected_end_date).toLocaleDateString('en-GB')}
+                                  </span>
+                                </div>
+                              )}
                             </div>
-                          </div>
-                          
-                          {project.percent_complete !== undefined && (
-                            <div className="mb-3">
-                              <div className="flex items-center justify-between mb-1">
-                                <span className="text-sm font-medium">Progress</span>
-                                <span className="text-sm text-slate-600">{project.percent_complete}%</span>
-                              </div>
-                              <Progress value={project.percent_complete} className="h-2" />
-                            </div>
-                          )}
-
-                          <div className="flex items-center gap-4 text-sm text-slate-600">
-                            {project.expected_start_date && (
-                              <div className="flex items-center gap-1">
-                                <Calendar className="h-4 w-4" />
-                                <span>Start: {new Date(project.expected_start_date).toLocaleDateString()}</span>
-                              </div>
-                            )}
-                            {project.expected_end_date && (
-                              <div className="flex items-center gap-1">
-                                <Clock className="h-4 w-4" />
-                                <span>End: {new Date(project.expected_end_date).toLocaleDateString()}</span>
-                              </div>
-                            )}
                           </div>
                         </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-8">
-                    <FolderOpen className="h-12 w-12 text-slate-400 mx-auto mb-3" />
-                    <p className="text-slate-600">No projects found</p>
-                  </div>
-                )}
-              </TabsContent>
-
-              <TabsContent value="tasks" className="space-y-4">
-                {memberData.tasks.length > 0 ? (
-                  <div className="space-y-4">
-                    {memberData.tasks.map((task: MemberTask) => (
-                      <Card key={task.name} className="hover:shadow-md transition-shadow">
-                        <CardContent className="p-4">
-                          <div className="flex items-start justify-between mb-3">
-                            <div className="flex-1">
-                              <h4 className="font-semibold text-lg mb-1">{task.subject}</h4>
-                              <p className="text-sm text-slate-600 mb-1">{task.name}</p>
-                              {task.project && (
-                                <p className="text-sm text-slate-500">Project: {task.project}</p>
-                              )}
-                              {task.description && (
-                                <p className="text-sm text-slate-600 mt-2 line-clamp-2">{task.description}</p>
-                              )}
-                            </div>
-                            <div className="flex gap-2">
-                              {task.status && (
-                                <Badge className={getStatusColor(task.status)}>
-                                  {task.status}
-                                </Badge>
-                              )}
-                              {task.priority && (
-                                <Badge className={getPriorityColor(task.priority)}>
-                                  {task.priority}
-                                </Badge>
-                              )}
+                        
+                        {/* Tasks Dropdown Content */}
+                        {isExpanded && projectTasks.length > 0 && (
+                          <div className="border-t border-slate-200">
+                            <div className="p-2 bg-slate-50">
+                              <div className="space-y-2">
+                                {projectTasks.map((task: MemberTask) => (
+                                  <div key={task.name} className="bg-white rounded-md p-2 border border-slate-200">
+                                    <div className="flex items-center justify-between gap-3">
+                                      {/* Left - Task info */}
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-2">
+                                          <h5 className="font-medium text-sm truncate">
+                                            {task.subject}
+                                          </h5>
+                                          <span className="text-xs text-slate-500 flex-shrink-0">
+                                            {task.name}
+                                          </span>
+                                        </div>
+                                        {task.description && (
+                                          <p className="text-xs text-slate-600 truncate mt-0.5">
+                                            {task.description}
+                                          </p>
+                                        )}
+                                      </div>
+                                      
+                                      {/* Center - Progress */}
+                                      {task.progress !== undefined && (
+                                        <div className="flex items-center gap-2 flex-shrink-0">
+                                          <Progress value={task.progress} className="h-1.5 w-12" />
+                                          <span className="text-xs text-slate-600 w-8 text-right">
+                                            {task.progress}%
+                                          </span>
+                                        </div>
+                                      )}
+                                      
+                                      {/* Right - Status, Priority & Dates */}
+                                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                                        {task.status && (
+                                          <Badge className={`${getStatusColor(task.status)} text-xs px-1.5 py-0.5`}>
+                                            {task.status}
+                                          </Badge>
+                                        )}
+                                        {task.priority && (
+                                          <Badge className={`${getPriorityColor(task.priority)} text-xs px-1.5 py-0.5`}>
+                                            {task.priority}
+                                          </Badge>
+                                        )}
+                                        {task.exp_end_date && (
+                                          <div className="flex items-center gap-1 text-xs text-slate-500">
+                                            <Clock className="h-3 w-3" />
+                                            <span className="whitespace-nowrap">
+                                              {new Date(task.exp_end_date).toLocaleDateString('en-GB')}
+                                            </span>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
                             </div>
                           </div>
-                          
-                          {task.progress !== undefined && (
-                            <div className="mb-3">
-                              <div className="flex items-center justify-between mb-1">
-                                <span className="text-sm font-medium">Progress</span>
-                                <span className="text-sm text-slate-600">{task.progress}%</span>
-                              </div>
-                              <Progress value={task.progress} className="h-2" />
-                            </div>
-                          )}
-
-                          <div className="flex items-center gap-4 text-sm text-slate-600">
-                            {task.exp_start_date && (
-                              <div className="flex items-center gap-1">
-                                <Calendar className="h-4 w-4" />
-                                <span>Start: {new Date(task.exp_start_date).toLocaleDateString()}</span>
-                              </div>
-                            )}
-                            {task.exp_end_date && (
-                              <div className="flex items-center gap-1">
-                                <Clock className="h-4 w-4" />
-                                <span>End: {new Date(task.exp_end_date).toLocaleDateString()}</span>
-                              </div>
-                            )}
+                        )}
+                        
+                        {/* Show message when project has no tasks */}
+                        {isExpanded && projectTasks.length === 0 && (
+                          <div className="border-t border-slate-200 p-4 text-center text-sm text-slate-500">
+                            No tasks found for this project
                           </div>
-                        </CardContent>
+                        )}
                       </Card>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-8">
-                    <CheckCircle className="h-12 w-12 text-slate-400 mx-auto mb-3" />
-                    <p className="text-slate-600">No tasks found</p>
-                  </div>
-                )}
-              </TabsContent>
-            </Tabs>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-center py-8">
+                  <FolderOpen className="h-12 w-12 text-slate-400 mx-auto mb-3" />
+                  <p className="text-slate-600">No projects found</p>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="text-center py-8">
             <AlertCircle className="h-12 w-12 text-slate-400 mx-auto mb-3" />
-            <p className="text-slate-600">Failed to load member details</p>
+            <p className="text-slate-600">No data available for this member</p>
+            <p className="text-sm text-slate-500 mt-2">
+              Member may not have any assigned tasks or projects
+            </p>
           </div>
         )}
-      </DialogContent>
-    </Dialog>
-  )
+      </WideDialogContent>
+    </WideDialog>
+  );
 }
