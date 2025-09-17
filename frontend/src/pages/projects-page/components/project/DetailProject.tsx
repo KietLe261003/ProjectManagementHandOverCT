@@ -916,37 +916,6 @@ export function DetailProject({
                       </div>
                     </div>
                   </div>
-
-                  {/* Project Files Section */}
-                  <div className="bg-white rounded-xl shadow-sm border border-slate-200">
-                    <div className="px-8 py-6 border-b border-slate-200">
-                      <h3 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
-                        <div className="h-10 w-10 bg-slate-100 rounded-lg flex items-center justify-center">
-                          <svg
-                            className="h-6 w-6 text-slate-600"
-                            fill="currentColor"
-                            viewBox="0 0 20 20"
-                          >
-                            <path
-                              fillRule="evenodd"
-                              d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z"
-                              clipRule="evenodd"
-                            />
-                          </svg>
-                        </div>
-                        Project Files
-                      </h3>
-                    </div>
-                    <div className="p-8">
-                      <FileAttachments
-                        doctype="Project"
-                        docname={project.name}
-                        title=""
-                        allowUpload={true}
-                        allowDelete={true}
-                      />
-                    </div>
-                  </div>
                 </div>
               </div>
             )}

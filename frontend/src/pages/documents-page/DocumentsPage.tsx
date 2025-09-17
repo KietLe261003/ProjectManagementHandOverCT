@@ -3,13 +3,15 @@ import {
   FileText, Users, FolderOpen, CheckSquare, 
   User, ChevronDown, ChevronUp, Image, ExternalLink
 } from 'lucide-react';
-import { useFrappeGetDocList, useFrappeDeleteDoc, useFrappeAuth, useFrappeGetDoc } from 'frappe-react-sdk';
+import { useFrappeGetDocList, useFrappeAuth, useFrappeGetDoc } from 'frappe-react-sdk';
 import { FileAttachments } from '@/components/FileAttachments';
+import { PhaseDocuments } from '@/components/PhaseDocuments';
 import type { Team } from '@/types/Todo/Team';
 import type { team_member } from '@/types/Todo/team_member';
 import type { Project } from '@/types/Projects/Project';
 import type { Phase } from '@/types';
 import type { Task } from '@/types';
+import type { SubTask } from '@/types/Todo/SubTask';
 import { mockProjectDocuments } from '@/data/mockProjectDocuments';
 import { useUserRoles } from '@/hooks/useUserRoles';
 import { useUserProjects } from '@/services';
@@ -62,8 +64,21 @@ export const DocumentsPage: React.FC = () => {
   const userLeaderTeams = leaderTeams?.map(team => team.name) || [];
   const isTeamLeader = userLeaderTeams.length > 0;
   
-  // Determine initial view based on user role
+  // Determine initial view based on user role and saved preference
   const getInitialView = (): ViewType => {
+    // Try to get saved view from localStorage first
+    const savedView = localStorage.getItem('documents-page-view');
+    if (savedView && (savedView === 'teams' || savedView === 'projects')) {
+      // Validate that the user has permission to use the saved view
+      if (savedView === 'teams' && (isProjectManager || isTeamLeader)) {
+        return 'teams';
+      }
+      if (savedView === 'projects') {
+        return 'projects';
+      }
+    }
+    
+    // Fallback to default based on role
     if (isProjectManager || isTeamLeader) return 'teams';
     return 'projects'; // Members start with projects view
   };
@@ -88,43 +103,45 @@ export const DocumentsPage: React.FC = () => {
   
   const currentUserRole = getCurrentUserDocumentRole();
 
+  // Helper function to update view and save to localStorage
+  const updateCurrentView = useCallback((newView: ViewType) => {
+    setCurrentView(newView);
+    // Only save 'teams' or 'projects' views to localStorage (main tab selections)
+    if (newView === 'teams' || newView === 'projects') {
+      localStorage.setItem('documents-page-view', newView);
+    }
+  }, []);
+
+  // Update view when user role data is loaded (to handle async data loading)
+  useEffect(() => {
+    const savedView = localStorage.getItem('documents-page-view');
+    if (savedView && (savedView === 'teams' || savedView === 'projects')) {
+      // Validate permissions and update view if needed
+      if (savedView === 'teams' && (isProjectManager || isTeamLeader)) {
+        setCurrentView('teams');
+      } else if (savedView === 'projects') {
+        setCurrentView('projects');
+      } else if (savedView === 'teams' && !isProjectManager && !isTeamLeader) {
+        // User saved 'teams' but no longer has permission, reset to 'projects'
+        updateCurrentView('projects');
+      }
+    } else {
+      // No saved preference - apply default based on role
+      if (isProjectManager || isTeamLeader) {
+        setCurrentView('teams');
+      } else {
+        setCurrentView('projects');
+      }
+    }
+  }, [isProjectManager, isTeamLeader, updateCurrentView]);
+
   // Use centralized project service for member's projects (like ProjectsPage)
-  const { data: userProjects = [], isLoading: isLoadingUserProjects, error: userProjectsError } = useUserProjects();
-
-  // Helper function to check permissions
-  const canEditDocuments = useCallback((): boolean => {
-    // Team Leaders now have same permissions as Project Managers
-    return currentUserRole === 'project-manager' || currentUserRole === 'team-leader';
-  }, [currentUserRole]);
-
-  const canViewAllTeams = useCallback((): boolean => {
-    return currentUserRole === 'project-manager';
-  }, [currentUserRole]);
-
-  const canApproveDocuments = useCallback((): boolean => {
-    // Team Leaders can approve documents same as Project Managers
-    return currentUserRole === 'project-manager' || currentUserRole === 'team-leader';
-  }, [currentUserRole]);
+  const { data: userProjects = []} = useUserProjects();
 
   const canUploadFiles = useCallback((): boolean => {
     // All users (project-manager, team-leader, team-member) can upload files
     return currentUserRole === 'project-manager' || currentUserRole === 'team-leader' || currentUserRole === 'team-member';
   }, [currentUserRole]);
-
-  // Helper function to check if user can edit/delete a specific file based on new permission rules
-  const canManageFile = useCallback((file: FileAttachment): boolean => {
-    // Project Manager and Team Leader can manage all files
-    if (currentUserRole === 'project-manager' || currentUserRole === 'team-leader') {
-      return true;
-    }
-    
-    // Team Member can only manage files they uploaded themselves
-    if (currentUserRole === 'team-member') {
-      return file.owner === currentUser;
-    }
-    
-    return false;
-  }, [currentUserRole, currentUser]);
 
   // Helper function to get status colors and styles
   const getStatusStyles = (status: string) => {
@@ -234,14 +251,6 @@ export const DocumentsPage: React.FC = () => {
   }, [teams, teamMembersFromTable, teamsWithMembers, sampleTeamDoc]);
 
 
-  // Get teams that current user belongs to (for future use)
-  const userTeams = useMemo(() => {
-    if (!teamMembers || !currentUser) return [];
-    return teamMembers
-      .filter(member => member.user === currentUser)
-      .map(member => member.parent);
-  }, [teamMembers, currentUser]);
-
   // Comprehensive function to check if user has access to a team with enhanced role checking
   const hasTeamAccess = useCallback((teamName: string): boolean => {
     // Project Manager (Administrator or has Projects Manager role) has access to all teams
@@ -267,27 +276,6 @@ export const DocumentsPage: React.FC = () => {
     return !!isMember;
   }, [currentUser, teamMembers, isProjectManager, userLeaderTeams]);
 
-  // Get user's role in a specific team with enhanced role checking
-  const getUserRoleInTeam = useCallback((teamName: string): "project-manager" | "team-leader" | "team-member" | null => {
-    if (!hasTeamAccess(teamName)) return null;
-    
-    // Project Manager role (highest priority)
-    if (isProjectManager) return "project-manager";
-    
-    // Team Leader role
-    if (userLeaderTeams.includes(teamName)) return "team-leader";
-    
-    // Find user's role in the team
-    const teamMember = teamMembers?.find(member => 
-      member.user === currentUser && member.parent === teamName
-    );
-    
-    // If user is a team member, return team-member
-    if (teamMember) return "team-member";
-    
-    return null;
-  }, [hasTeamAccess, currentUser, teamMembers, isProjectManager, userLeaderTeams]);
-
   // Filter teams based on user role and permissions
   const filteredTeams = useMemo(() => {
     if (!teams || !currentUser) {
@@ -311,7 +299,7 @@ export const DocumentsPage: React.FC = () => {
   });
 
   // Fetch project phases list first (similar to ProjectTaskManagement)
-  const { data: phasesList, isLoading: phasesLoading, mutate: mutatePhases } = useFrappeGetDocList('project_phase', {
+  const { data: phasesList,} = useFrappeGetDocList('project_phase', {
     fields: ['name', 'subject', 'status', 'priority', 'start_date', 'end_date', 'progress', 'details', 'costing'],
     filters: selectedProject ? [['project', '=', selectedProject]] : undefined,
     orderBy: { field: 'start_date', order: 'asc' },
@@ -325,12 +313,17 @@ export const DocumentsPage: React.FC = () => {
     limit: 0
   });
 
-  const { data: fileAttachments, mutate: mutateFileAttachments } = useFrappeGetDocList<FileAttachment>('File', {
+  // Fetch subtasks for the project
+  const { data: subTasks } = useFrappeGetDocList<SubTask>('SubTask', {
+    fields: ['name', 'subject', 'task', 'status', 'start_date', 'end_date', 'description', 'assigned_to'],
+    filters: [],
+    limit: 0
+  });
+
+  const { data: fileAttachments} = useFrappeGetDocList<FileAttachment>('File', {
     fields: ['name', 'file_name', 'file_url', 'file_size',  'is_private', 'attached_to_doctype', 'attached_to_name', 'creation', 'owner', 'modified'],
     limit: 0,
   });
-
-  const { deleteDoc: deleteFileDoc } = useFrappeDeleteDoc();
 
   // Fetch individual phase documents to get child table data (similar to ProjectTaskManagement)
   useEffect(() => {
@@ -435,6 +428,30 @@ export const DocumentsPage: React.FC = () => {
     return allTaskFiles;
   };
 
+  // Get subtasks for a task
+  const getTaskSubTasks = (task: Task) => {
+    if (!subTasks) return [];
+    return subTasks.filter(subTask => subTask.task === task.name);
+  };
+
+  // Get subtask files
+  const getSubTaskFiles = (subTask: SubTask) => {
+    if (!fileAttachments) return [];
+    return fileAttachments.filter(file => 
+      file.attached_to_doctype === 'SubTask' && 
+      file.attached_to_name === subTask.name
+    );
+  };
+
+  // Get subtask files filtered by owner for team members
+  const getSubTaskFilesForUser = (subTask: SubTask) => {
+    const allSubTaskFiles = getSubTaskFiles(subTask);
+    if (currentUserRole === 'team-member' && currentUser) {
+      return allSubTaskFiles.filter(file => file.owner === currentUser);
+    }
+    return allSubTaskFiles;
+  };
+
   // Navigation functions with enhanced security
   const navigateToProjects = (teamName: string, teamDisplayName: string) => {
     // Check if user has permission to access this team
@@ -451,7 +468,7 @@ export const DocumentsPage: React.FC = () => {
     setExpandedTasks(new Set());
     
     setSelectedTeam(teamName);
-    setCurrentView('projects');
+    updateCurrentView('projects');
     setSearchTerm(''); // Clear search term when navigating
     setBreadcrumbs([
       { id: teamName, name: teamDisplayName, type: 'team' }
@@ -516,7 +533,7 @@ export const DocumentsPage: React.FC = () => {
     if (newBreadcrumbs.length === 0) {
       // For team members, go back to projects view instead of teams view
       const targetView = currentUserRole === 'team-member' ? 'projects' : 'teams';
-      setCurrentView(targetView);
+      updateCurrentView(targetView);
       setSelectedTeam(null);
       setSelectedProject(null);
       setSelectedTask(null);
@@ -524,7 +541,7 @@ export const DocumentsPage: React.FC = () => {
       setExpandedStages(new Set());
       setExpandedTasks(new Set());
     } else if (newBreadcrumbs.length === 1) {
-      setCurrentView('projects');
+      updateCurrentView('projects');
       setSelectedProject(null);
       setSelectedTask(null);
       setPhasesWithTasks([]);
@@ -555,64 +572,6 @@ export const DocumentsPage: React.FC = () => {
     // Implement delete logic
     console.log('Delete document:', docId);
   };
-
-  const handleDeleteFile = async (file: FileAttachment) => {
-    // Check permission before deletion using updated permission logic
-    if (!canManageFile(file)) {
-      let message = 'Bạn không có quyền xóa file này.';
-      
-      if (currentUserRole === 'team-member') {
-        message = 'Team Member chỉ có thể xóa file do chính mình upload.';
-      }
-      
-      alert(message);
-      return;
-    }
-    
-    try {
-      await deleteFileDoc('File', file.name);
-      // Refresh only the file attachments data instead of reloading the page
-      await mutateFileAttachments();
-    } catch (error) {
-      console.error('Error deleting file:', error);
-      alert('Có lỗi xảy ra khi xóa file. Vui lòng thử lại.');
-    }
-  };
-
-  // Statistics calculations with enhanced security
-  const teamFileStats = useMemo(() => {
-    if (!filteredTeams || !fileAttachments) return {};
-    
-    const stats: Record<string, number> = {};
-    filteredTeams.forEach(team => {
-      // Only count projects from teams the user has access to
-      const teamProjects = projects?.filter(p => {
-        // Check if project belongs to this team
-        if (p.team !== team.name) return false;
-        // Check if user has access to this team
-        if (!hasTeamAccess(team.name)) return false;
-        return true;
-      }) || [];
-      
-      let totalFiles = 0;
-      
-      teamProjects.forEach(project => {
-        if (project.project_template) {
-          totalFiles += 45; // Add mock document count for template projects
-        } else {
-          // Non-template project - count real files
-          const projectFiles = fileAttachments.filter(file => 
-            file.attached_to_doctype === 'Project' && file.attached_to_name === project.name
-          );
-          totalFiles += projectFiles.length;
-        }
-      });
-      
-      stats[team.name] = totalFiles;
-    });
-    
-    return stats;
-  }, [filteredTeams, projects, fileAttachments, hasTeamAccess, currentUserRole]);
 
   // Get phase document stats for template projects
   const getPhaseDocumentStats = (phase: Phase) => {
@@ -681,9 +640,6 @@ export const DocumentsPage: React.FC = () => {
       <div>
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Quản lý Tài liệu</h1>
-          <p className="text-gray-600 mt-2">
-            Quản lý và theo dõi tài liệu theo team và dự án với phân quyền rõ ràng.
-          </p>
           {currentUser && currentUser !== 'Guest' && (
             <div className="mt-2 text-sm text-gray-500">
               Đăng nhập với tài khoản: <span className="font-medium text-gray-700">{currentUser}</span>
@@ -701,6 +657,53 @@ export const DocumentsPage: React.FC = () => {
             </div>
           )}
         </div>
+        
+        {/* Tab Navigation - only show when no breadcrumbs (i.e., at top level) */}
+        {breadcrumbs.length === 0 && (
+          <div className="mt-4 border-b border-gray-200">
+            <nav className="-mb-px flex space-x-8">
+              {/* Teams tab - only for project managers and team leaders */}
+              {(currentUserRole === 'project-manager' || currentUserRole === 'team-leader') && (
+                <button
+                  onClick={() => {
+                    updateCurrentView('teams');
+                    setBreadcrumbs([]);
+                    setSelectedTeam(null);
+                    setSelectedProject(null);
+                    setSearchTerm('');
+                  }}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                    currentView === 'teams'
+                      ? 'border-blue-500 text-blue-600'
+                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  <Users className="h-4 w-4 inline mr-2" />
+                  Teams
+                </button>
+              )}
+              
+              {/* Projects tab - available for all users */}
+              <button
+                onClick={() => {
+                  updateCurrentView('projects');
+                  setBreadcrumbs([]);
+                  setSelectedTeam(null);
+                  setSelectedProject(null);
+                  setSearchTerm('');
+                }}
+                className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                  currentView === 'projects'
+                    ? 'border-blue-500 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                <FolderOpen className="h-4 w-4 inline mr-2" />
+                Projects
+              </button>
+            </nav>
+          </div>
+        )}
       </div>
 
       {/* Breadcrumb Navigation */}
@@ -709,8 +712,8 @@ export const DocumentsPage: React.FC = () => {
           items={[
             // Only show Teams navigation for project managers and team leaders
             ...(currentUserRole !== 'team-member' 
-              ? [{ label: 'Teams', onClick: () => { setCurrentView('teams'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } }]
-              : [{ label: 'Projects', onClick: () => { setCurrentView('projects'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } }]
+              ? [{ label: 'Teams', onClick: () => { updateCurrentView('teams'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } }]
+              : [{ label: 'Projects', onClick: () => { updateCurrentView('projects'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } }]
             ),
             ...breadcrumbs.map(item => ({ label: item.name }))
           ]}
@@ -754,9 +757,7 @@ export const DocumentsPage: React.FC = () => {
                   .filter(team => 
                     !searchTerm || (team.team || team.name).toLowerCase().includes(searchTerm.toLowerCase())
                   )
-                  .map((team) => {
-                    const userRole = getUserRoleInTeam(team.name);
-                    
+                  .map((team) => {                   
                     return (
                       <div 
                         key={team.name}
@@ -980,8 +981,6 @@ export const DocumentsPage: React.FC = () => {
                     const phaseKey = `${phase.name}-${index}`;
                     // const { totalFiles, completedFiles } = getPhaseDocumentStats(phase);
                     getPhaseDocumentStats(phase); // Just call to avoid unused variable warning
-                    const phaseFiles = getPhaseFiles(phase);
-
                     return (
                       <div key={phase.name} className="border border-gray-200 rounded-lg overflow-hidden">
                         <button
@@ -1063,7 +1062,7 @@ export const DocumentsPage: React.FC = () => {
                                                       const taskFiles = getTaskFilesForUser(task);
                                                       return taskFiles.length > 0 && (
                                                         <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
-                                                          {taskFiles.length} files
+                                                          {taskFiles.length} Documents
                                                         </span>
                                                       );
                                                     })()}
@@ -1076,16 +1075,84 @@ export const DocumentsPage: React.FC = () => {
                                                 </button>
                                                 
                                                 {expandedTasks.has(taskKey) && (
-                                                  <div className="border-t border-gray-200 p-4">
+                                                  <div className="border-t border-gray-200 p-4 space-y-4">
+                                                    {/* Task Documents */}
                                                     <FileAttachments
                                                       doctype="Task"
                                                       docname={task.name}
                                                       title="Task Documents"
                                                       allowUpload={canUploadFiles()}
-                                                      allowDelete={canEditDocuments()}
+                                                      allowDelete={true}
                                                       filterByOwner={currentUserRole === 'team-member'}
                                                       className="border-0 p-0 bg-transparent"
                                                     />
+                                                    
+                                                    {/* SubTasks Section */}
+                                                    {(() => {
+                                                      const taskSubTasks = getTaskSubTasks(task);
+                                                      
+                                                      if (taskSubTasks.length === 0) {
+                                                        return null; // Don't show SubTask section if no subtasks
+                                                      }
+                                                      
+                                                      return (
+                                                        <div className="border-t border-gray-200 pt-4">
+                                                          <h5 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                                                            <CheckSquare className="h-3 w-3" />
+                                                            SubTasks ({taskSubTasks.length})
+                                                          </h5>
+                                                          <div className="space-y-2">
+                                                            {taskSubTasks.map((subTask) => {
+                                                              const subTaskKey = `${subTask.name}-subtask`;
+                                                              const subTaskFiles = getSubTaskFilesForUser(subTask);
+                                                              
+                                                              return (
+                                                                <div key={subTask.name} className="border border-gray-200 rounded-lg overflow-hidden">
+                                                                  <button
+                                                                    onClick={() => toggleTaskExpansion(subTaskKey)}
+                                                                    className="w-full text-left p-3 bg-gray-50 hover:bg-gray-100 transition-colors flex items-center justify-between"
+                                                                  >
+                                                                    <div className="flex-1">
+                                                                      <h6 className="font-medium text-gray-900 text-sm">{subTask.subject || subTask.name}</h6>
+                                                                      {subTask.description && (
+                                                                        <p className="text-xs text-gray-600 mt-1 line-clamp-2">{subTask.description}</p>
+                                                                      )}
+        
+                                                                    </div>
+                                                                    <div className="flex items-center gap-2 ml-4">
+                                                                      {subTaskFiles.length > 0 && (
+                                                                        <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                                                                          {subTaskFiles.length} Documents
+                                                                        </span>
+                                                                      )}
+                                                                      {expandedTasks.has(subTaskKey) ? (
+                                                                        <ChevronUp className="h-3 w-3 text-gray-400" />
+                                                                      ) : (
+                                                                        <ChevronDown className="h-3 w-3 text-gray-400" />
+                                                                      )}
+                                                                    </div>
+                                                                  </button>
+                                                                  
+                                                                  {expandedTasks.has(subTaskKey) && (
+                                                                    <div className="border-t border-gray-200 p-3">
+                                                                      <FileAttachments
+                                                                        doctype="SubTask"
+                                                                        docname={subTask.name}
+                                                                        title="SubTask Documents"
+                                                                        allowUpload={canUploadFiles()}
+                                                                        allowDelete={true}
+                                                                        filterByOwner={currentUserRole === 'team-member'}
+                                                                        className="border-0 p-0 bg-transparent"
+                                                                      />
+                                                                    </div>
+                                                                  )}
+                                                                </div>
+                                                              );
+                                                            })}
+                                                          </div>
+                                                        </div>
+                                                      );
+                                                    })()}
                                                   </div>
                                                 )}
                                               </div>
@@ -1102,15 +1169,10 @@ export const DocumentsPage: React.FC = () => {
                                 })()}
                               </div>
                             ) : (
-                              // Non-template project - use FileAttachments component with approval actions
+                              // Non-template project - use PhaseDocuments component
                               <div className="space-y-4">
-                                <FileAttachments
-                                  doctype="project_phase"
-                                  docname={phase.name}
-                                  title={`Phase Documents`}
-                                  allowUpload={canUploadFiles()}
-                                  allowDelete={canEditDocuments()}
-                                  filterByOwner={currentUserRole === 'team-member'}
+                                <PhaseDocuments
+                                  phaseId={phase.name}
                                   className="border-0 p-0 bg-transparent"
                                 />
                                 
@@ -1158,16 +1220,83 @@ export const DocumentsPage: React.FC = () => {
                                                 </button>
                                                 
                                                 {expandedTasks.has(taskKey) && (
-                                                  <div className="border-t border-gray-200 p-4">
+                                                  <div className="border-t border-gray-200 p-4 space-y-4">
+                                                    {/* Task Documents */}
                                                     <FileAttachments
                                                       doctype="Task"
                                                       docname={task.name}
                                                       title="Task Documents"
                                                       allowUpload={canUploadFiles()}
-                                                      allowDelete={canEditDocuments()}
+                                                      allowDelete={true}
                                                       filterByOwner={currentUserRole === 'team-member'}
                                                       className="border-0 p-0 bg-transparent"
                                                     />
+                                                    
+                                                    {/* SubTasks Section */}
+                                                    {(() => {
+                                                      const taskSubTasks = getTaskSubTasks(task);
+                                                      
+                                                      if (taskSubTasks.length === 0) {
+                                                        return null; // Don't show SubTask section if no subtasks
+                                                      }
+                                                      
+                                                      return (
+                                                        <div className="border-t border-gray-200 pt-4">
+                                                          <h5 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                                                            <CheckSquare className="h-3 w-3" />
+                                                            SubTasks ({taskSubTasks.length})
+                                                          </h5>
+                                                          <div className="space-y-2">
+                                                            {taskSubTasks.map((subTask) => {
+                                                              const subTaskKey = `${subTask.name}-subtask`;
+                                                              const subTaskFiles = getSubTaskFilesForUser(subTask);
+                                                              
+                                                              return (
+                                                                <div key={subTask.name} className="border border-gray-200 rounded-lg overflow-hidden">
+                                                                  <button
+                                                                    onClick={() => toggleTaskExpansion(subTaskKey)}
+                                                                    className="w-full text-left p-3 bg-gray-50 hover:bg-gray-100 transition-colors flex items-center justify-between"
+                                                                  >
+                                                                    <div className="flex-1">
+                                                                      <h6 className="font-medium text-gray-900 text-sm">{subTask.subject || subTask.name}</h6>
+                                                                      {subTask.description && (
+                                                                        <p className="text-xs text-gray-600 mt-1 line-clamp-2">{subTask.description}</p>
+                                                                      )}
+                                                                    </div>
+                                                                    <div className="flex items-center gap-2 ml-4">
+                                                                      {subTaskFiles.length > 0 && (
+                                                                        <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                                                                          {subTaskFiles.length} Documents
+                                                                        </span>
+                                                                      )}
+                                                                      {expandedTasks.has(subTaskKey) ? (
+                                                                        <ChevronUp className="h-3 w-3 text-gray-400" />
+                                                                      ) : (
+                                                                        <ChevronDown className="h-3 w-3 text-gray-400" />
+                                                                      )}
+                                                                    </div>
+                                                                  </button>
+                                                                  
+                                                                  {expandedTasks.has(subTaskKey) && (
+                                                                    <div className="border-t border-gray-200 p-3">
+                                                                      <FileAttachments
+                                                                        doctype="SubTask"
+                                                                        docname={subTask.name}
+                                                                        title="SubTask Documents"
+                                                                        allowUpload={canUploadFiles()}
+                                                                        allowDelete={true}
+                                                                        filterByOwner={currentUserRole === 'team-member'}
+                                                                        className="border-0 p-0 bg-transparent"
+                                                                      />
+                                                                    </div>
+                                                                  )}
+                                                                </div>
+                                                              );
+                                                            })}
+                                                          </div>
+                                                        </div>
+                                                      );
+                                                    })()}
                                                   </div>
                                                 )}
                                               </div>
