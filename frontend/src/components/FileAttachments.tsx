@@ -29,6 +29,7 @@ interface FileAttachmentsProps {
   allowUpload?: boolean;
   allowDelete?: boolean;
   className?: string;
+  filterByOwner?: boolean; // Filter files to show only current user's uploads
 }
 
 export function 
@@ -38,7 +39,8 @@ FileAttachments({
   title = "File Attachments",
   allowUpload = true,
   allowDelete = true,
-  className = ""
+  className = "",
+  filterByOwner = false
 }: FileAttachmentsProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -75,6 +77,11 @@ FileAttachments({
     orderBy: { field: 'creation', order: 'desc' },
     limit: 0
   });
+
+  // Filter attachments by owner if filterByOwner is true
+  const filteredAttachments = filterByOwner && currentUser 
+    ? attachments?.filter(file => file.owner === currentUser) 
+    : attachments;
 
   // Fetch file status from status_File doctype
   const { data: fileStatuses, mutate: refreshFileStatuses } = useFrappeGetDocList<StatusFile>('status_File', {
@@ -147,11 +154,6 @@ FileAttachments({
     // Check if current user is a team leader of any team
     if (teams) {
       const isTeamLeader = teams.some(team => team.teamlead === currentUser);
-      console.log('Team leadership check:', {
-        currentUser,
-        teams: teams.map(t => ({ name: t.name, teamlead: t.teamlead })),
-        isTeamLeader
-      });
       return isTeamLeader;
     }
     
@@ -184,7 +186,6 @@ FileAttachments({
         await updateStatusFile('status_File', existingStatus.name, {
           status: newStatusValue
         });
-        console.log(`Updated status for file ${file.name} to ${newStatusValue}`);
       } else {
         // Create new status record
         const response = await fetch('/api/method/frappe.client.insert', {
@@ -206,7 +207,6 @@ FileAttachments({
           throw new Error('Failed to create status record');
         }
         
-        console.log(`Created status record for file ${file.name} with status ${newStatusValue}`);
       }
       
       // Refresh file statuses
@@ -387,7 +387,6 @@ FileAttachments({
               doctype: 'status_File',
               name: statusRecord.name
             });
-            console.log(`Deleted status record: ${statusRecord.name}`);
           } catch (statusError) {
             console.error('Error deleting status record:', statusError);
             // Continue with file deletion even if status deletion fails
@@ -400,9 +399,7 @@ FileAttachments({
         doctype: 'File',
         name: file.name
       });
-      
-      console.log(`Deleted file: ${file.name}`);
-      
+            
       // Refresh the attachments list and file statuses after deletion
       await refreshAttachments();
       await refreshFileStatuses();
@@ -487,7 +484,6 @@ FileAttachments({
           });
           
           if (statusResponse.ok) {
-            console.log(`Status record created for link: ${attachedFileName} with status: ${linkStatus}`);
           } else {
             console.error(`Failed to create status for link: ${attachedFileName}`, await statusResponse.text());
           }
@@ -605,7 +601,6 @@ FileAttachments({
       
       // Create status records for uploaded files
       if (uploadedFileNames.length > 0) {
-        console.log('Creating status records for files:', uploadedFileNames);
         let statusCreateCount = 0;
         
         for (const fileName of uploadedFileNames) {
@@ -627,7 +622,6 @@ FileAttachments({
             
             if (statusResponse.ok) {
               statusCreateCount++;
-              console.log(`Status record created for file: ${fileName} with status: ${status}`);
             } else {
               console.error(`Failed to create status for file: ${fileName}`, await statusResponse.text());
             }
@@ -636,7 +630,6 @@ FileAttachments({
           }
         }
         
-        console.log(`Created ${statusCreateCount} status records out of ${uploadedFileNames.length} files`);
       }
       
       // Refresh attachments list and file statuses
@@ -705,14 +698,6 @@ FileAttachments({
     // Team Leaders can delete all files
     if (teams) {
       const isTeamLeader = teams.some(team => team.teamlead === currentUser);
-      console.log('Delete permission check:', {
-        currentUser,
-        fileName: file.file_name,
-        fileOwner: file.owner,
-        isTeamLeader,
-        allowDelete,
-        canDelete: isTeamLeader || file.owner === currentUser
-      });
       if (isTeamLeader) return true;
     }
     
@@ -722,10 +707,10 @@ FileAttachments({
 
   // Filter and paginate files
   const getFilteredAndPaginatedFiles = () => {
-    if (!attachments) return { paginatedFiles: [], totalFiles: 0, totalPages: 0 };
+    if (!filteredAttachments) return { paginatedFiles: [], totalFiles: 0, totalPages: 0 };
 
     // Filter files based on search term
-    const filteredFiles = attachments.filter(file => {
+    const filteredFiles = filteredAttachments.filter(file => {
       const fileName = getOriginalFileName(file).toLowerCase();
       const owner = file.owner.toLowerCase();
       const ownerFullName = getUserFullName(file.owner).toLowerCase();
@@ -808,9 +793,9 @@ FileAttachments({
         <h3 className="text-xl font-semibold text-gray-900 flex items-center gap-2">
           <File className="h-5 w-5" />
           {title}
-          {attachments && (
+          {filteredAttachments && (
             <span className="inline-flex px-2 py-1 text-sm font-medium bg-blue-100 text-blue-800 rounded-full">
-              {attachments.length}
+              {filteredAttachments.length}
             </span>
           )}
         </h3>
@@ -857,7 +842,7 @@ FileAttachments({
       </div>
 
       {/* Search Bar */}
-      {attachments && attachments.length > 0 && (
+      {filteredAttachments && filteredAttachments.length > 0 && (
         <div className="mb-4">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
@@ -888,7 +873,7 @@ FileAttachments({
       {/* File List */}
       {!isLoading && (
         <>
-          {attachments && attachments.length > 0 ? (
+          {filteredAttachments && filteredAttachments.length > 0 ? (
             <div className="space-y-3">
               {/* Header */}
               <div className="flex items-center gap-4 p-4 bg-gray-100 border border-gray-200 rounded-lg font-medium text-sm text-gray-700">

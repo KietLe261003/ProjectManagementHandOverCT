@@ -97,7 +97,6 @@ export function useUserRoles(): UserRolesData {
           }
           
           const data = await response.json();
-          console.log('Manual API response:', data);
           
           if (data?.message?.success) {
             const result = data.message;
