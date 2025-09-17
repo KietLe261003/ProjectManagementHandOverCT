@@ -29,9 +29,7 @@ export const ProjectsPage: React.FC = () => {
 
   const handleProjectsChange = async () => {
     // Refresh projects list when a project is updated or deleted
-    // console.log('handleProjectsChange called, mutate function exists:', !!mutate);
     if (mutate) {
-      // console.log('Calling mutate to refresh projects data...');
       await mutate();
     }
   };

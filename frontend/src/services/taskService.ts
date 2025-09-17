@@ -35,7 +35,6 @@ export class TaskService {
 
       // Signal that task progress has been updated (for realtime phase progress update)
       if (taskFields.progress !== undefined) {
-        console.log(`Task ${taskName} progress updated, signaling phase progress update...`);
         localStorage.setItem('task_progress_updated', taskName);
         // Trigger storage event
         window.dispatchEvent(new StorageEvent('storage', {

@@ -36,7 +36,6 @@ export const TasksPage: React.FC = () => {
   // Get current user and check their roles
   const { currentUser: authUser } = useFrappeAuth();
   const { hasProjectsManager, isAdministrator } = useUserRoles();
-  console.log("User Roles:", { hasProjectsManager, isAdministrator });
   const isAdmin = authUser === "Administrator" || isAdministrator;
   const isProjectsManager = hasProjectsManager;
   

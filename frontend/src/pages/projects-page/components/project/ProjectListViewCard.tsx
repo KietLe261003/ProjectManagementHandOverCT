@@ -23,9 +23,7 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
     setTimeout(() => {
       setLastUpdatedProject(null);
     }, 5000);
-    
-    console.log('handleProjectUpdated called, about to refresh data...');
-    
+        
     // Force invalidate all Project cache
     globalMutate(
       (key) => typeof key === "string" && key.includes("Project"),
@@ -39,16 +37,11 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
     
     // Immediately call refresh without delay
     if (onProjectsChange) {
-      console.log('Calling onProjectsChange to refresh data immediately');
       onProjectsChange();
-    } else {
-      console.log('onProjectsChange is not available');
-    }
-    
+    } 
     // Also try after small delay as backup
     setTimeout(() => {
       if (onProjectsChange) {
-        console.log('Calling onProjectsChange again as backup');
         onProjectsChange();
       }
     }, 100);

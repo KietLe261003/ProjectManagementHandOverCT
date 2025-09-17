@@ -570,7 +570,6 @@ export const DocumentsPage: React.FC = () => {
 
   const deleteDocument = (docId: string) => {
     // Implement delete logic
-    console.log('Delete document:', docId);
   };
 
   // Get phase document stats for template projects

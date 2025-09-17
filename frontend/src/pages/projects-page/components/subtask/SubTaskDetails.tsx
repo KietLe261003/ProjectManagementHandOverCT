@@ -81,9 +81,7 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
         
         // Cập nhật progress của phase chứa task này
         try {
-          console.log(`Updating phase progress for task ${subtask.task} in project ${projectName}`);
           await updatePhaseProgressForTask(subtask.task, projectName);
-          console.log('Phase and project progress updated after subtask edit');
         } catch (error) {
           console.error('Error updating phase progress after subtask edit:', error);
         }
@@ -106,9 +104,7 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
         
         // Cập nhật progress của phase chứa task này
         try {
-          console.log(`Updating phase progress for task ${subtask.task} in project ${projectName}`);
           await updatePhaseProgressForTask(subtask.task, projectName);
-          console.log('Phase and project progress updated after subtask delete');
         } catch (error) {
           console.error('Error updating phase progress after subtask delete:', error);
         }
