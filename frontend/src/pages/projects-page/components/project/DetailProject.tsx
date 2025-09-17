@@ -228,8 +228,6 @@ export function DetailProject({
         user: userToRemove,
       });
 
-      console.log("Member removed successfully:", result);
-
       // Success - refresh data
       setTimeout(() => refreshProject(), 1000);
 
@@ -248,11 +246,6 @@ export function DetailProject({
         errorMessage.includes("email") ||
         errorMessage.includes("SMTP")
       ) {
-        // Email error - member might still be removed, just email failed
-        console.log(
-          "Email error detected when removing member, checking if removal was successful"
-        );
-
         // Refresh to check if member was actually removed
         setTimeout(() => {
           refreshProject();
@@ -281,9 +274,6 @@ export function DetailProject({
         // Refresh to sync the UI
         setTimeout(() => refreshProject(), 500);
       } else {
-        // Generic error with fallback to old method
-        console.log("Custom API failed, trying fallback method");
-
         try {
           // Fallback to direct deletion
           const userRecord = projectUsers.find(

@@ -80,8 +80,6 @@ export function AddTeamMemberDialog({
             hide_timesheets: data.hide_timesheets ? 1 : 0,
             project_status: data.project_status || 'Team Member'
           })
-
-          console.log(`Member ${user} added successfully:`, result)
           successCount++
 
         } catch (error) {
@@ -99,14 +97,12 @@ export function AddTeamMemberDialog({
               errorString.includes('Email Account')) {
             
             // Email error - member might still be added, just email failed
-            console.log(`Email error detected for ${user}, member likely added successfully`)
             successCount++
             emailErrors = true
             
           } else if (errorMessage.includes('DuplicateEntryError') || 
                      errorMessage.includes('already exists')) {
             // User already exists - not really a failure
-            console.log(`User ${user} already exists in project`)
           } else {
             // Real failure
             failedUsers.push(user)
@@ -184,7 +180,6 @@ export function AddTeamMemberDialog({
                     doctype="User"
                     value={field.value || []}
                     onChange={(value: string[]) => {
-                      console.log('MultiCombobox onChange:', value) // Debug log
                       field.onChange(value)
                       // Clear any previous errors when user selects a value
                       if (value?.length > 0 && addMemberForm.formState.errors.users) {

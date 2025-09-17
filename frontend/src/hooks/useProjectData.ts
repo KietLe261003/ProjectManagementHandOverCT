@@ -45,7 +45,6 @@ export const useProjectData = () => {
       }
 
       setPhasesTasksLoading(true);
-      // console.log('🔄 Fetching individual phase documents for tasks...');
 
       try {
         const phasesWithTasksPromises = phasesListData.map(async (phaseItem: any) => {
@@ -65,10 +64,7 @@ export const useProjectData = () => {
 
             const result = await response.json();
             const fullPhase = result.data || result;
-            
-            // console.log(`✅ Phase ${phaseItem.name} full data:`, fullPhase);
-            // console.log(`📋 Phase ${phaseItem.name} tasks:`, fullPhase.tasks);
-            
+                
             return fullPhase;
           } catch (error) {
             console.error(`💥 Error fetching phase ${phaseItem.name}:`, error);
@@ -79,7 +75,6 @@ export const useProjectData = () => {
         const results = await Promise.all(phasesWithTasksPromises);
         const validPhases = results.filter(phase => phase !== null);
         
-        // console.log('🎉 All phases with tasks loaded:', validPhases);
         setPhasesWithTasks(validPhases);
       } catch (error) {
         console.error('💥 Error in fetchPhasesWithTasks:', error);
@@ -149,7 +144,6 @@ export const useProjectData = () => {
       // Phase đã có full data bao gồm tasks
       const phaseTasks = phase.tasks || [];
       
-      // console.log(`📊 Processing Phase ${phase.name} with ${phaseTasks.length} tasks:`, phaseTasks);
       
       return {
         ...phase,
@@ -165,8 +159,6 @@ export const useProjectData = () => {
       };
     });
   }, [phasesWithTasks]);
-
-  // console.log('Final processed phases with tasks:', allPhases);
 
   const allTasks = (tasksData || []).map(task => ({
     ...task,

@@ -9,8 +9,6 @@ export const TeamList = () => {
     fields: ['name', 'team', 'department', 'team_member'],
     orderBy: { field: 'name', order: 'asc' },
   });
-  console.log('Fetched Teams:', data);
-
   if (isLoading) return <div>Đang tải...</div>;
   if (error) return <div>Lỗi: {JSON.stringify(error)}</div>;
 

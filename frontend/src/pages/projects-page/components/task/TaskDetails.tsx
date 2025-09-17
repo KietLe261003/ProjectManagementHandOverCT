@@ -442,17 +442,14 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
         projectName={projectName}
         parentTask={task.name}
         onSuccess={async () => {
-          // console.log('SubTask created successfully for task:', task.name);
           mutateSubTasks(); // Refresh subtasks data
           
           // Recalculate task progress based on subtasks
           setTimeout(async () => {
-            // console.log('Recalculating task progress after subtask creation...');
             await calculateAndUpdateTaskProgress(task.name);
             
             // Then update phase progress
             setTimeout(async () => {
-              // console.log('Updating phase progress after task progress update...');
               await updatePhaseProgressForTask(task.name, projectName);
             }, 500);
           }, 500);

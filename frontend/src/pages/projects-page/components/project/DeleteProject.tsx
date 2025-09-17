@@ -28,7 +28,6 @@ const DeleteProject: React.FC<DeleteProjectProps> = ({ project, isOpen, onClose,
     }
 
     if (isLoading) {
-      console.log('Delete already in progress, ignoring duplicate request');
       return;
     }
 
@@ -36,9 +35,7 @@ const DeleteProject: React.FC<DeleteProjectProps> = ({ project, isOpen, onClose,
     setError(null);
     setDeletionProgress('Starting deletion...');
 
-    try {
-      console.log(`Starting deletion for project: ${project.name}`);
-      
+    try {      
       setDeletionProgress('Deleting subtasks...');
       await new Promise(resolve => setTimeout(resolve, 300));
       
@@ -55,9 +52,7 @@ const DeleteProject: React.FC<DeleteProjectProps> = ({ project, isOpen, onClose,
       const result = await deleteProjectCascade(project.name);
       
       setDeletionProgress('Deletion completed successfully!');
-      
-      console.log('Cascade deletion result:', result);
-      
+            
       toast.success("Project deleted successfully", {
         description: `Project "${project.name}" and all related items have been deleted.`,
       });

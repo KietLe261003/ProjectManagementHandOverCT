@@ -51,7 +51,6 @@ export function useUserRoles(): UserRolesData {
           // Try session roles first
           if (frappe?.session?.user_roles && Array.isArray(frappe.session.user_roles)) {
             const userRoles = frappe.session.user_roles;
-            console.log('User roles from session:', userRoles);
             setRolesData({
               roles: userRoles,
               hasProjectsManager: userRoles.includes('Projects Manager'),
@@ -65,9 +64,7 @@ export function useUserRoles(): UserRolesData {
           if (frappe?.user?.has_role && typeof frappe.user.has_role === 'function') {
             try {
               const hasProjectsManager = frappe.user.has_role('Projects Manager');
-              const isAdmin = frappe.user.has_role('Administrator');
-              console.log('Role check via frappe.user.has_role - Projects Manager:', hasProjectsManager, 'Administrator:', isAdmin);
-              
+              const isAdmin = frappe.user.has_role('Administrator');              
               setRolesData({
                 roles: [], // We don't have the full list, but we have the important checks
                 hasProjectsManager,

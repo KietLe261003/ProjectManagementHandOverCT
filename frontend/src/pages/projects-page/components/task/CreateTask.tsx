@@ -129,20 +129,13 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
         assign_to: formData.assign_to || undefined // Only include if not empty
       };
 
-      console.log('Creating task with data:', taskData);
-      console.log('Date fields:', {
-        exp_start_date: formData.exp_start_date,
-        exp_end_date: formData.exp_end_date
-      });
 
       // Use the service to create task with optional phase
       const result = await createTaskWithPhase(taskData);
-      console.log('Task with phase created:', result);
 
       // Show success message with assignment info
       let successMessage = `Task "${formData.subject}" has been created successfully.`;
       if (result.todo && formData.assign_to) {
-        console.log('Task assigned and ToDo created for:', formData.assign_to);
         successMessage += ` Task has been assigned to ${formData.assign_to}.`;
       }
       
