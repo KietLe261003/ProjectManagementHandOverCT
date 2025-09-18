@@ -22,7 +22,7 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
   const { currentUser } = useFrappeAuth();
   
   // Fetch project users for assignment dropdown
-  const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
+  //const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
   
   // Fetch complete project data with users field
   const { data: fullProjectData } = useFrappeGetDoc(
@@ -296,29 +296,6 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
               rows={3}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
             />
-          </div>
-
-          {/* Assignment */}
-          <div className="space-y-2">
-            <Label htmlFor="assign_to">Assign To</Label>
-            <select
-              id="assign_to"
-              value={formData.assign_to}
-              onChange={(e) => handleInputChange('assign_to', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              disabled={usersLoading}
-            >
-              <option value="">Select user...</option>
-              {projectUsers?.map((projectUser) => (
-                <option 
-                  key={projectUser.name} 
-                  value={projectUser.user || projectUser.name}
-                >
-                  {projectUser.user || projectUser.name}
-                </option>
-              ))}
-            </select>
-            {usersLoading && <span className="text-sm text-gray-500">Loading users...</span>}
           </div>
 
           {/* Error Display */}
