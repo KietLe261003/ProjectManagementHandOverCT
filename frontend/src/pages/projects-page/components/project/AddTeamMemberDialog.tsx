@@ -193,6 +193,7 @@ export function AddTeamMemberDialog({
                     fields={["name", "full_name", "email", "user_image"]}
                     className="w-full"
                     disabled={updatingProject}
+                    limit={1000}
                   />
                 )}
               />

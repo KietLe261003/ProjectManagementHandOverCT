@@ -1,5 +1,4 @@
 import type { Project } from '@/types/Projects/Project';
-import { formatCurrency } from '@/utils/formatCurrency';
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ProjectActions from './ProjectActions';
@@ -77,6 +76,19 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
     }
   };
 
+  const getPriorityColor = (priority?: string) => {
+    switch (priority) {
+      case 'High':
+        return 'bg-red-100 text-red-800';
+      case 'Medium':
+        return 'bg-yellow-100 text-yellow-800';
+      case 'Low':
+        return 'bg-green-100 text-green-800';
+      default:
+        return 'bg-gray-100 text-gray-800';
+    }
+  };
+
   
 
   const formatDate = (dateString?: string | null) => {
@@ -94,16 +106,22 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
                 Project
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Team
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Type
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Priority
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Status
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Progress
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Budget
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Deadline
+                Date
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Actions
@@ -128,11 +146,12 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
                         </span>
                       </div>
                     </div>
-                    <div className="ml-4" style={{ maxWidth: '300px' }}>
-                      <div 
+                    <div className="ml-4" style={{ maxWidth: '125px' }}>
+                      <div
                         className="text-sm font-medium text-gray-900 cursor-help"
                         title={project.project_name} // Always show full name on hover
                         style={{
+                          maxWidth: '180px',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis'
@@ -140,11 +159,36 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
                       >
                         {project.project_name}
                       </div>
-                      <div className="text-sm text-gray-500">
-                        {project.project_type || 'N/A'}
+                      <div 
+                        className="text-sm text-gray-500"
+                        style={{
+                          maxWidth: '180px',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis'
+                        }}
+                        title={project.customer || 'N/A'}
+                      >
+                        {project.customer || 'N/A'}
                       </div>
                     </div>
                   </div>
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <div 
+                    className="cursor-help"
+                    title={project.team || 'N/A'}
+                  >
+                    {project.team || 'N/A'}
+                  </div>
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  {project.project_type || 'N/A'}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap">
+                  <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(project.priority)}`}>
+                    {project.priority || 'Medium'}
+                  </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(project.status)}`}>
@@ -153,7 +197,7 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <div className="flex items-center">
-                    <div className="w-16 bg-gray-200 rounded-full h-2">
+                    <div className="w-12 bg-gray-200 rounded-full h-2">
                       <div 
                         className="bg-blue-600 h-2 rounded-full" 
                         style={{ width: `${project.percent_complete || 0}%` }}
@@ -163,10 +207,11 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
                   </div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {formatCurrency(project.estimated_costing)}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {formatDate(project.expected_end_date)}
+                  <div>
+                    <span className="text-xs text-gray-400">Start:</span> {formatDate(project.expected_start_date) || 'N/A'}
+                    <br />
+                    <span className="text-xs text-gray-400">End:</span> {formatDate(project.expected_end_date) || 'N/A'}
+                  </div>
                 </td>
                 <td 
                   className="px-6 py-4 whitespace-nowrap text-sm text-gray-500"

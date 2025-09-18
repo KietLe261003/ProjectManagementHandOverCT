@@ -368,25 +368,7 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
               )}
             </div>
 
-            {/* Customer */}
-            <div className="grid gap-2">
-              <Label>Customer</Label>
-              <Controller
-                name="customer"
-                control={control}
-                render={({ field }) => (
-                  <Combobox
-                    doctype="Customer"
-                    value={field.value || ""}
-                    onChange={field.onChange}
-                    placeholder="Select customer..."
-                    displayField="customer_name"
-                    valueField="name"
-                    className="w-full"
-                  />
-                )}
-              />
-            </div>
+
 
             {/* Project Type and Status */}
             <div className="grid grid-cols-2 gap-4">
@@ -425,24 +407,29 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
             {/* Priority and Team */}
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label>Priority</Label>
+                <Label>
+                  Priority <span className="text-red-500">*</span>
+                </Label>
                 <select
                   {...register("priority")}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <option value="">Select priority...</option>
                   <option value="Low">Low</option>
                   <option value="Medium">Medium</option>
                   <option value="High">High</option>
-                  <option value="Critical">Critical</option>
                 </select>
               </div>
 
               <div className="grid gap-2">
-                <Label>Team</Label>
+                <Label>
+                  Team <span className="text-red-500">*</span>
+                </Label>
                 <Controller
                   name="team"
                   control={control}
+                  rules={{
+                    required: "Team is required"
+                  }}
                   render={({ field }) => (
                     <Combobox
                       doctype="Team"
@@ -453,13 +440,20 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
                     />
                   )}
                 />
+                {errors.team && (
+                  <span className="text-red-500 text-sm">
+                    {errors.team.message}
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Company and Cost Center */}
+            {/* Company and Customer */}
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label>Company</Label>
+                <Label>
+                  Company <span className="text-red-500">*</span>
+                </Label>
                 <Controller
                   name="company"
                   control={control}
@@ -476,17 +470,17 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
               </div>
 
               <div className="grid gap-2">
-                <Label>Cost Center</Label>
+                <Label>Customer</Label>
                 <Controller
-                  name="cost_center"
+                  name="customer"
                   control={control}
                   render={({ field }) => (
                     <Combobox
-                      doctype="Cost Center"
+                      doctype="Customer"
                       value={field.value || ""}
                       onChange={field.onChange}
-                      placeholder="Select cost center..."
-                      displayField="cost_center_name"
+                      placeholder="Select customer..."
+                      displayField="customer_name"
                       valueField="name"
                       className="w-full"
                     />
@@ -533,7 +527,7 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
 
             {/* Notes */}
             <div className="grid gap-2">
-              <Label>Notes</Label>
+              <Label>Description</Label>
               <textarea
                 {...register("notes")}
                 placeholder="Enter project notes..."
