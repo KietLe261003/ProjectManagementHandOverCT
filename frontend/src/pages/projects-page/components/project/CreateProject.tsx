@@ -507,7 +507,7 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
 
             {/* Notes */}
             <div className="grid gap-2">
-              <Label>Notes</Label>
+              <Label>Description</Label>
               <textarea
                 {...register("notes")}
                 placeholder="Enter project notes..."

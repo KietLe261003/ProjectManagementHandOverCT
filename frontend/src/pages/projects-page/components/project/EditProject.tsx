@@ -344,7 +344,7 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
 
           {/* Notes */}
           <div className="space-y-2">
-            <Label htmlFor="notes">Notes</Label>
+            <Label htmlFor="notes">Description</Label>
             <textarea
               id="notes"
               {...register('notes')}
