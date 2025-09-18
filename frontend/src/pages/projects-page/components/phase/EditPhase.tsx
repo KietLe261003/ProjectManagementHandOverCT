@@ -206,9 +206,7 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
               >
                 <option value="Open">Open</option>
                 <option value="Working">Working</option>
-                <option value="Pending Review">Pending Review</option>
                 {canMarkAsCompleted() && <option value="Completed">Completed</option>}
-                <option value="Cancelled">Cancelled</option>
               </select>
               {!canMarkAsCompleted() && (
                 <span className="text-xs text-amber-600">
