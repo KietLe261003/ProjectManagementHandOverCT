@@ -343,25 +343,7 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
               )}
             </div>
 
-            {/* Customer */}
-            <div className="grid gap-2">
-              <Label>Customer</Label>
-              <Controller
-                name="customer"
-                control={control}
-                render={({ field }) => (
-                  <Combobox
-                    doctype="Customer"
-                    value={field.value || ""}
-                    onChange={field.onChange}
-                    placeholder="Select customer..."
-                    displayField="customer_name"
-                    valueField="name"
-                    className="w-full"
-                  />
-                )}
-              />
-            </div>
+
 
             {/* Project Type and Status */}
             <div className="grid grid-cols-2 gap-4">
@@ -408,7 +390,6 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
                   <option value="Low">Low</option>
                   <option value="Medium">Medium</option>
                   <option value="High">High</option>
-                  <option value="Urgent">Urgent</option>
                 </select>
               </div>
 
@@ -430,7 +411,7 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
               </div>
             </div>
 
-            {/* Company and Cost Center */}
+            {/* Company and Customer */}
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label>Company</Label>
@@ -450,17 +431,17 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
               </div>
 
               <div className="grid gap-2">
-                <Label>Cost Center</Label>
+                <Label>Customer</Label>
                 <Controller
-                  name="cost_center"
+                  name="customer"
                   control={control}
                   render={({ field }) => (
                     <Combobox
-                      doctype="Cost Center"
+                      doctype="Customer"
                       value={field.value || ""}
                       onChange={field.onChange}
-                      placeholder="Select cost center..."
-                      displayField="cost_center_name"
+                      placeholder="Select customer..."
+                      displayField="customer_name"
                       valueField="name"
                       className="w-full"
                     />

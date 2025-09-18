@@ -194,53 +194,33 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
               )}
           </div>
 
-          {/* Customer */}
-          <div className="grid gap-2">
-            <Label>Customer</Label>
-            <Controller
-              name="customer"
-              control={control}
-              render={({ field }) => (
-                <Combobox
-                  doctype="Customer"
-                  value={field.value || ""}
-                  onChange={field.onChange}
-                  placeholder="Select customer..."
-                  displayField="customer_name"
-                  valueField="name"
-                  className="w-full"
-                />
-              )}
-            />
-          </div>
 
-          {/* Project Type */}
-          <div className="grid gap-2">
-            <Label>Project Type</Label>
-            <Controller
-              name="project_type"
-              control={control}
-              render={({ field }) => (
-                <Combobox
-                  doctype="Project Type"
-                  value={field.value || ""}
-                  onChange={field.onChange}
-                  placeholder="Select type..."
-                  className="w-full"
-                />
-              )}
-            />
-          </div>
 
-          {/* Status and Priority */}
+          {/* Project Type and Status */}
           <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-2">
+              <Label>Project Type</Label>
+              <Controller
+                name="project_type"
+                control={control}
+                render={({ field }) => (
+                  <Combobox
+                    doctype="Project Type"
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    placeholder="Select type..."
+                    className="w-full"
+                  />
+                )}
+              />
+            </div>
+
             <div className="space-y-2">
               <Label>Status</Label>
               <select
                 {...register("status")}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <option value="">Select status...</option>
                 <option value="Open">Open</option>
                 {canMarkAsCompleted() && <option value="Completed">Completed</option>}
                 <option value="Cancelled">Cancelled</option>
@@ -251,7 +231,10 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
                 </span>
               )}
             </div>
+          </div>
 
+          {/* Priority and Team */}
+          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Priority</Label>
               <select
@@ -261,13 +244,9 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
                 <option value="High">High</option>
-                <option value="Urgent">Urgent</option>
               </select>
             </div>
-          </div>
 
-          {/* Team and Company */}
-          <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
               <Label>Team</Label>
               <Controller
@@ -284,7 +263,10 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
                 )}
               />
             </div>
+          </div>
 
+          {/* Company and Customer */}
+          <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
               <Label>Company</Label>
               <Controller
@@ -301,25 +283,28 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
                 )}
               />
             </div>
+
+            <div className="grid gap-2">
+              <Label>Customer</Label>
+              <Controller
+                name="customer"
+                control={control}
+                render={({ field }) => (
+                  <Combobox
+                    doctype="Customer"
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    placeholder="Select customer..."
+                    displayField="customer_name"
+                    valueField="name"
+                    className="w-full"
+                  />
+                )}
+              />
+            </div>
           </div>
 
-          {/* Cost Center */}
-          <div className="grid gap-2">
-            <Label>Cost Center</Label>
-            <Controller
-              name="cost_center"
-              control={control}
-              render={({ field }) => (
-                <Combobox
-                  doctype="Cost Center"
-                  value={field.value || ""}
-                  onChange={field.onChange}
-                  placeholder="Select cost center..."
-                  className="w-full"
-                />
-              )}
-            />
-          </div>
+
 
           {/* Date Range */}
           <div className="grid grid-cols-2 gap-4">
