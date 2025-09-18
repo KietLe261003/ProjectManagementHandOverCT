@@ -382,7 +382,9 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
             {/* Priority and Team */}
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label>Priority</Label>
+                <Label>
+                  Priority <span className="text-red-500">*</span>
+                </Label>
                 <select
                   {...register("priority")}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
@@ -394,10 +396,15 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
               </div>
 
               <div className="grid gap-2">
-                <Label>Team</Label>
+                <Label>
+                  Team <span className="text-red-500">*</span>
+                </Label>
                 <Controller
                   name="team"
                   control={control}
+                  rules={{
+                    required: "Team is required"
+                  }}
                   render={({ field }) => (
                     <Combobox
                       doctype="Team"
@@ -408,13 +415,20 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
                     />
                   )}
                 />
+                {errors.team && (
+                  <span className="text-red-500 text-sm">
+                    {errors.team.message}
+                  </span>
+                )}
               </div>
             </div>
 
             {/* Company and Customer */}
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label>Company</Label>
+                <Label>
+                  Company <span className="text-red-500">*</span>
+                </Label>
                 <Controller
                   name="company"
                   control={control}
