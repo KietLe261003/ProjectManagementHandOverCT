@@ -16,7 +16,6 @@ import { useForm } from "react-hook-form";
 import { mutate } from "swr";
 
 import { Button } from "@/components/ui/button";
-import { FileAttachments } from "@/components/FileAttachments";
 import type { Project } from "@/types/Projects/Project";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { ProjectTaskManagement } from "../ProjectTaskManagement";
@@ -28,6 +27,7 @@ import ListDocument from "../documents/ListDocument";
 import EditProject from "./EditProject";
 import DeleteProject from "./DeleteProject";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
+import { useUserRoles } from "@/hooks/useUserRoles";
 // import { useProjectProgressUpdate } from '@/hooks/useProjectProgressUpdate'
 
 interface DetailProjectProps {
@@ -104,10 +104,6 @@ export function DetailProject({
     }
   );
   const { call: deleteCall } = useFrappePostCall("frappe.client.delete");
-  const { call: removeMemberCall } = useFrappePostCall(
-    "todo.api.remove_project_member"
-  );
-
   // Fetch project owner details
   const {
     data: ownerData,
@@ -133,6 +129,31 @@ export function DetailProject({
       revalidateOnReconnect: true,
     }
   );
+   const {roles}=useUserRoles();
+  const hasProjectManager = roles.includes('Project Manager') || roles.includes('Projects Manager');
+   const canMarkAsCompleted = () => {
+    // Administrator can always mark as completed
+    if (currentUser === 'Administrator') {
+      return true;
+    }
+
+    // Project owner can mark as completed
+    if (project?.owner === currentUser) {
+      return true;
+    }
+
+    // Check if user is Project Manager (Owner Substitute)
+    const currentUserInProject = projectUsers.find((user: any) => user.user === currentUser);
+    if (currentUserInProject?.project_status === 'Project Manager (Owner Substitute)') {
+      return true;
+    }
+    if (hasProjectManager) {
+      return true;
+    }
+
+
+    return false;
+  };
 
   // Fetch task data for refresh after update
   const { data: taskData, mutate: refreshTask } = useFrappeGetDoc(
@@ -222,11 +243,6 @@ export function DetailProject({
     }
 
     try {
-      // Use custom API that doesn't send notification email
-      const result = await removeMemberCall({
-        project_name: project.name,
-        user: userToRemove,
-      });
 
       // Success - refresh data
       setTimeout(() => refreshProject(), 1000);
@@ -534,7 +550,7 @@ export function DetailProject({
                 label: `Team (${(projectUsers?.length || 0) + 1})`,
                 icon: "👥",
               },
-              { id: "documents", label: "Documents", icon: "📄" },
+              canMarkAsCompleted() && { id: "documents", label: "Documents", icon: "📄" },
               ...(selectedPhase
                 ? [
                     {
@@ -564,7 +580,7 @@ export function DetailProject({
                     },
                   ]
                 : []),
-            ].map((tab) => (
+            ].filter(Boolean).map((tab: any) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}

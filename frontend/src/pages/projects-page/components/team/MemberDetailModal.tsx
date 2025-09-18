@@ -9,15 +9,26 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
+import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   User,
   Briefcase,
-  CheckCircle,
   Clock,
   AlertCircle,
   FolderOpen,
   ChevronDown,
   ChevronRight,
+  Search,
+  Filter,
+  ListTodo,
 } from "lucide-react"
 
 import type { MemberDetailModalProps, MemberProject, MemberTask } from '@/types/TeamTypes'
@@ -31,6 +42,11 @@ export function MemberDetailModal({
 }: MemberDetailModalProps) {
   // State for managing expanded projects
   const [expandedProjects, setExpandedProjects] = useState<{ [key: string]: boolean }>({})
+  
+  // Search and filter states
+  const [searchTerm, setSearchTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [priorityFilter, setPriorityFilter] = useState<string>('all')
   
   // Use the same team data logic as AdminTaskView
   const { allTransformedTasks, isLoading: teamTasksLoading } = useTeamData({
@@ -130,10 +146,54 @@ export function MemberDetailModal({
     return null
   }, [isOpen, memberInfo, memberUser, memberName, allTransformedTasks, projectsList])
 
+  // Filtered data based on search and filters
+  const filteredData = useMemo(() => {
+    if (!memberData) return null;
+
+    // Filter projects based on search term
+    const filteredProjects = memberData.projects.filter(project => {
+      const matchesSearch = !searchTerm || 
+        project.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (project.department || '').toLowerCase().includes(searchTerm.toLowerCase());
+      
+      const matchesStatus = statusFilter === 'all' || (project.status || '').toLowerCase() === statusFilter.toLowerCase();
+      const matchesPriority = priorityFilter === 'all' || (project.priority || '').toLowerCase() === priorityFilter.toLowerCase();
+      
+      return matchesSearch && matchesStatus && matchesPriority;
+    });
+
+    // Filter tasks based on search term and projects
+    const filteredTasks = memberData.tasks.filter(task => {
+      const matchesSearch = !searchTerm || 
+        task.subject.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        task.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (task.description && task.description.toLowerCase().includes(searchTerm.toLowerCase()));
+      
+      const matchesStatus = statusFilter === 'all' || (task.status || '').toLowerCase() === statusFilter.toLowerCase();
+      const matchesPriority = priorityFilter === 'all' || (task.priority || '').toLowerCase() === priorityFilter.toLowerCase();
+      
+      // Only include tasks from filtered projects
+      const projectIncluded = filteredProjects.some(p => p.name === task.project);
+      
+      return matchesSearch && matchesStatus && matchesPriority && projectIncluded;
+    });
+
+    return {
+      ...memberData,
+      projects: filteredProjects,
+      tasks: filteredTasks
+    };
+  }, [memberData, searchTerm, statusFilter, priorityFilter]);
+
   // Reset memberData when modal is closed
   useEffect(() => {
     if (!isOpen) {
-      // memberData will be null due to useMemo when isOpen is false
+      // Reset search and filters when modal closes
+      setSearchTerm('');
+      setStatusFilter('all');
+      setPriorityFilter('all');
+      setExpandedProjects({});
     }
   }, [isOpen])
 
@@ -228,13 +288,13 @@ export function MemberDetailModal({
                 <CardContent className="h-full h-full w-full py-2 px-2">
                   <div className="h-full flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <CheckCircle className="h-4 w-4 text-green-600" />
+                      <ListTodo className="h-4 w-4 text-yellow-600" />
                       <span className="text-sm font-medium leading-none">
                         Tasks
                       </span>
                     </div>
-                    <span className="text-lg font-bold text-green-600 leading-none">
-                      {memberData.completedTasksCount}
+                    <span className="text-lg font-bold text-yellow-600 leading-none">
+                      {memberData.totalTasksCount-memberData.completedTasksCount}
                     </span>
                   </div>
                 </CardContent>
@@ -256,17 +316,92 @@ export function MemberDetailModal({
                 </CardContent>
               </Card>
             </div>
+            
+            {/* Search and Filter Section */}
+            <div className="bg-slate-50 rounded-lg p-4 space-y-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Search className="h-5 w-5 text-slate-600" />
+                <h4 className="font-medium">Tìm kiếm & Lọc</h4>
+              </div>
+              
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {/* Search Input */}
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <Input
+                    placeholder="Tìm kiếm dự án, task..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+                
+                {/* Status Filter */}
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Trạng thái" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Tất cả trạng thái</SelectItem>
+                    <SelectItem value="open">Open</SelectItem>
+                    <SelectItem value="in progress">In Progress</SelectItem>
+                    <SelectItem value="working">Working</SelectItem>
+                    <SelectItem value="completed">Completed</SelectItem>
+                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+                
+                {/* Priority Filter */}
+                <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Độ ưu tiên" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Tất cả độ ưu tiên</SelectItem>
+                    <SelectItem value="high">High</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="low">Low</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              {/* Filter Summary */}
+              {(searchTerm || statusFilter !== 'all' || priorityFilter !== 'all') && (
+                <div className="flex items-center gap-2 text-sm text-slate-600">
+                  <Filter className="h-4 w-4" />
+                  <span>
+                    Hiển thị {filteredData?.projects.length || 0} dự án, {filteredData?.tasks.length || 0} task
+                    {searchTerm && ` | Tìm kiếm: "${searchTerm}"`}
+                    {statusFilter !== 'all' && ` | Trạng thái: ${statusFilter}`}
+                    {priorityFilter !== 'all' && ` | Độ ưu tiên: ${priorityFilter}`}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSearchTerm('');
+                      setStatusFilter('all');
+                      setPriorityFilter('all');
+                    }}
+                    className="h-6 px-2 text-xs"
+                  >
+                    Xóa bộ lọc
+                  </Button>
+                </div>
+              )}
+            </div>
+            
             {/* Projects with Tasks Dropdown */}
             <div className="space-y-4">
               <div className="flex items-center gap-2 mb-4">
                 <FolderOpen className="h-5 w-5 text-blue-600" />
-                <h3 className="text-lg font-semibold">Dự án & Công việc (tham gia {memberData.projects.length} dự án, {memberData.tasks.length} công việc)</h3>
+                <h3 className="text-lg font-semibold">Dự án & Công việc (tham gia {filteredData?.projects.length || 0} dự án, {filteredData?.tasks.length || 0} công việc)</h3>
               </div> 
-              {memberData.projects.length > 0 ? (
+              {filteredData && filteredData.projects.length > 0 ? (
                 <div className="space-y-4">
-                  {memberData.projects.map((project: MemberProject) => {
+                  {filteredData.projects.map((project: MemberProject) => {
                     // Get tasks for this project
-                    const projectTasks = memberData.tasks.filter((task: MemberTask) => task.project === project.name);
+                    const projectTasks = filteredData.tasks.filter((task: MemberTask) => task.project === project.name);
                     const isExpanded = expandedProjects[project.name] || false;
                     
                     return (

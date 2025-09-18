@@ -10,6 +10,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { Combobox } from '@/components/input/Combobox';
 import { toast } from '@/utils/toastUtils';
 import { useFrappeAuth, useFrappeGetDoc } from 'frappe-react-sdk';
+import { useUserRoles } from '@/hooks/useUserRoles';
 
 interface EditProjectProps {
   project: Project | null;
@@ -21,6 +22,8 @@ interface EditProjectProps {
 const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onSuccess }) => {
   const { updateProject, isLoading } = useUpdateProject();
   const { currentUser } = useFrappeAuth();
+  const {roles}=useUserRoles();
+  const hasProjectManager = roles.includes('Project Manager') || roles.includes('Projects Manager');
 
   // Fetch complete project data with users field
   const { data: fullProjectData } = useFrappeGetDoc(
@@ -49,6 +52,10 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
     if (currentUserInProject?.project_status === 'Project Manager (Owner Substitute)') {
       return true;
     }
+    if (hasProjectManager) {
+      return true;
+    }
+
 
     return false;
   };
