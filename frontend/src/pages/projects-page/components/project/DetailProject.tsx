@@ -1060,14 +1060,14 @@ export function DetailProject({
               </div>
               Quick Actions
             </h4>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="flex gap-4">
               <Button
                 variant="outline"
-                className="h-16 text-lg font-semibold bg-gradient-to-r from-green-50 to-emerald-50 hover:from-green-100 hover:to-emerald-100 border-green-300 text-green-700 hover:text-green-800"
+                className="flex-1 h-14 text-base font-semibold bg-gradient-to-r from-green-50 to-emerald-50 hover:from-green-100 hover:to-emerald-100 border-green-300 text-green-700 hover:text-green-800"
                 onClick={() => setActiveTab("tasks")}
               >
                 <svg
-                  className="w-6 h-6 mr-3"
+                  className="w-5 h-5 mr-2"
                   fill="currentColor"
                   viewBox="0 0 20 20"
                 >
@@ -1081,19 +1081,11 @@ export function DetailProject({
               </Button>
               <Button
                 variant="outline"
-                className="h-16 text-lg font-semibold bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border-blue-300 text-blue-700 hover:text-blue-800"
+                className="flex-1 h-14 text-base font-semibold bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border-blue-300 text-blue-700 hover:text-blue-800"
                 onClick={() => setActiveTab("team")}
               >
-                <Users className="w-6 h-6 mr-3" />
+                <Users className="w-5 h-5 mr-2" />
                 Team Overview
-              </Button>
-              <Button
-                variant="outline"
-                className="h-16 text-lg font-semibold bg-gradient-to-r from-purple-50 to-pink-50 hover:from-purple-100 hover:to-pink-100 border-purple-300 text-purple-700 hover:text-purple-800"
-                onClick={() => setActiveTab("overview")}
-              >
-                <BarChart3 className="w-6 h-6 mr-3" />
-                View Analytics
               </Button>
             </div>
           </div>
