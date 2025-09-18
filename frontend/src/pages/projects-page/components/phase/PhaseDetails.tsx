@@ -361,11 +361,7 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
               style={{ width: `${calculatedPhaseProgress}%` }}
             ></div>
           </div>
-          {phaseTasks.length > 0 && (
-            <div className="mt-2 text-xs text-gray-500">
-              Task progress: {phaseTasks.map(task => `${task.subject}: ${task.progress || 0}%`).join(', ')}
-            </div>
-          )}
+
         </div>
       </div>
 

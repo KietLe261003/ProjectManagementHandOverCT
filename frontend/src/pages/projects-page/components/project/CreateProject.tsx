@@ -34,7 +34,7 @@ interface ProjectFormData {
   notes?: string;
 }
 import { toast } from '@/utils/toastUtils';
-import { useFrappeGetDocList, useFrappeCreateDoc, useFrappePostCall, useFrappeUpdateDoc } from "frappe-react-sdk";
+import { useFrappeGetDocList, useFrappeCreateDoc, useFrappePostCall, useFrappeUpdateDoc, useFrappeAuth } from "frappe-react-sdk";
 import type { ProjectRDTemplate } from "@/types/Todo/ProjectRDTemplate";
 import type { project_phase } from "@/types/Todo/project_phase";
 import type { Task } from "@/types/Projects/Task";
@@ -48,6 +48,8 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
   const { createDoc: createPhaseDoc } = useFrappeCreateDoc();
   const { createDoc: createTaskDoc } = useFrappeCreateDoc();
   const { updateDoc: updatePhaseDoc } = useFrappeUpdateDoc();
+  const { createDoc: createProjectUserDoc } = useFrappeCreateDoc();
+  const { currentUser } = useFrappeAuth();
   const { call: getDocData } = useFrappePostCall("frappe.client.get");
   const { call: getTaskApi } = useFrappePostCall("frappe.client.get");
   
@@ -249,6 +251,24 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
     },
   });
 
+  // Function to add current user to project
+  const addUserToProject = async (projectName: string) => {
+    if (!currentUser) return;
+    
+    try {
+      await createProjectUserDoc('Project User', {
+        parent: projectName,
+        parenttype: 'Project',
+        parentfield: 'users',
+        user: currentUser,
+        project_status: 'Open' // Default status for project user
+      });
+    } catch (error) {
+      console.error('Failed to add user to project:', error);
+      // Don't throw error here as project creation should still succeed
+    }
+  };
+
   const onSubmit = async (data: ProjectFormData) => {
     try {
       // Separate the ProjectRDTemplate from the project data
@@ -256,6 +276,11 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
       
       // Create project without the project_template field since it's for ProjectRDTemplate
       const createdProject = await createProject(projectData);
+
+      // Add current user to the project
+      if (createdProject?.name) {
+        await addUserToProject(createdProject.name);
+      }
 
       // If a template was selected, create phases and tasks
       if (project_template && createdProject?.name) {

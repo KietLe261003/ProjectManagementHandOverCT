@@ -4,6 +4,7 @@ import { useTeamData } from "../../hooks/useTeamData";
 import { useUserRoles } from "../../hooks/useUserRoles";
 import type { TaskItem } from "@/types";
 import EditTask from "../projects-page/components/task/EditTask";
+import { EditSubTask } from "../projects-page/components/subtask/EditSubTask";
 import "./TasksPage.css";
 import HeaderTask from "./components/HeaderTask";
 import UserTasksView from './components/UserTasksView';
@@ -28,6 +29,11 @@ export const TasksPage: React.FC = () => {
   // Modal state for editing tasks/subtasks
   const [editModalOpen, setEditModalOpen] = React.useState(false);
   const [selectedTaskForEdit, setSelectedTaskForEdit] =
+    React.useState<TaskItem | null>(null);
+  
+  // Modal state for editing subtasks
+  const [editSubTaskModalOpen, setEditSubTaskModalOpen] = React.useState(false);
+  const [selectedSubTaskForEdit, setSelectedSubTaskForEdit] =
     React.useState<TaskItem | null>(null);
 
   // Fetch user's assigned tasks and subtasks
@@ -145,7 +151,7 @@ export const TasksPage: React.FC = () => {
     return {
       formatted,
       isOverdue,
-      display: isOverdue ? `${formatted} (Trễ)` : formatted,
+      display: isOverdue ? `${formatted} ` : formatted,
     };
   };
 
@@ -155,8 +161,13 @@ export const TasksPage: React.FC = () => {
 
   // Handle task click for editing
   const handleTaskClick = (task: TaskItem) => {
-    setSelectedTaskForEdit(task);
-    setEditModalOpen(true);
+    if (task.type === 'SubTask') {
+      setSelectedSubTaskForEdit(task);
+      setEditSubTaskModalOpen(true);
+    } else {
+      setSelectedTaskForEdit(task);
+      setEditModalOpen(true);
+    }
   };
 
   // Transform TaskItem to format expected by EditTask
@@ -176,10 +187,32 @@ export const TasksPage: React.FC = () => {
     };
   };
 
+  // Transform TaskItem to format expected by EditSubTask
+  const transformSubTaskForEdit = (taskItem: TaskItem | null) => {
+    if (!taskItem) return null;
+    
+    return {
+      name: taskItem.referenceName,
+      subject: taskItem.title,
+      status: taskItem.status,
+      start_date: taskItem.startDate,
+      end_date: taskItem.endDate || taskItem.dueDate,
+      description: taskItem.description,
+      task: taskItem.parentTask, // parent task reference
+      project: taskItem.project
+    };
+  };
+
   // Handle modal close
   const handleModalClose = () => {
     setEditModalOpen(false);
     setSelectedTaskForEdit(null);
+  };
+
+  // Handle subtask modal close
+  const handleSubTaskModalClose = () => {
+    setEditSubTaskModalOpen(false);
+    setSelectedSubTaskForEdit(null);
   };
 
   // Handle modal success
@@ -249,6 +282,15 @@ export const TasksPage: React.FC = () => {
         projectName={selectedTaskForEdit?.project || ''}
         isOpen={editModalOpen}
         onClose={handleModalClose}
+        onSuccess={handleModalSuccess}
+      />
+
+      {/* Edit SubTask Modal */}
+      <EditSubTask
+        subtask={transformSubTaskForEdit(selectedSubTaskForEdit)}
+        projectName={selectedSubTaskForEdit?.project || ''}
+        isOpen={editSubTaskModalOpen}
+        onClose={handleSubTaskModalClose}
         onSuccess={handleModalSuccess}
       />
     </div>

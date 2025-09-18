@@ -282,21 +282,6 @@ export function TeamManagement({
                       <p className="text-slate-600 mb-2">
                         {member.email || member.user || "No email"}
                       </p>
-                      <div className="flex flex-wrap gap-2">
-                        <span className="inline-flex px-2 py-1 text-xs font-medium bg-slate-100 text-slate-700 rounded-md border border-slate-200">
-                          👥 Team Member
-                        </span>
-                        {member.project_status && (
-                          <span className="inline-flex px-2 py-1 text-xs font-medium bg-emerald-100 text-emerald-700 rounded-md border border-emerald-200">
-                            📊 {member.project_status}
-                          </span>
-                        )}
-                        {member.view_attachments && (
-                          <span className="inline-flex px-2 py-1 text-xs font-medium bg-slate-100 text-slate-700 rounded-md border border-slate-200">
-                            📎 File Access
-                          </span>
-                        )}
-                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">

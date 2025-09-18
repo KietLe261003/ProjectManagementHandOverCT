@@ -639,106 +639,6 @@ export function DetailProject({
           <div className="space-y-8">
             {activeTab === "overview" && (
               <div className="space-y-8">
-                {/* Essential Project Stats */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
-                          Progress
-                        </p>
-                        <p className="text-3xl font-bold text-slate-900 mt-2">
-                          {projectProgress}%
-                        </p>
-                        <p className="text-sm text-emerald-600 mt-1">
-                          Project completion
-                        </p>
-                      </div>
-                      <div className="h-14 w-14 bg-slate-100 rounded-xl flex items-center justify-center">
-                        <svg
-                          className="w-7 h-7 text-slate-600"
-                          fill="currentColor"
-                          viewBox="0 0 20 20"
-                        >
-                          <path
-                            fillRule="evenodd"
-                            d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                            clipRule="evenodd"
-                          />
-                        </svg>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
-                          Team Size
-                        </p>
-                        <p className="text-3xl font-bold text-slate-900 mt-2">
-                          {(projectUsers?.length || 0) + 1}
-                        </p>
-                        <p className="text-sm text-slate-600 mt-1">
-                          Including project owner
-                        </p>
-                      </div>
-                      <div className="h-14 w-14 bg-slate-100 rounded-xl flex items-center justify-center">
-                        <Users className="w-7 h-7 text-slate-600" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
-                          Budget
-                        </p>
-                        <p className="text-2xl font-bold text-slate-900 mt-2">
-                          {formatCurrency(currentProject.estimated_costing)}
-                        </p>
-                        <p className="text-sm text-slate-600 mt-1">
-                          Estimated cost
-                        </p>
-                      </div>
-                      <div className="h-14 w-14 bg-emerald-50 rounded-xl flex items-center justify-center">
-                        <DollarSign className="w-7 h-7 text-emerald-600" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
-                          Days Left
-                        </p>
-                        <p className="text-3xl font-bold text-slate-900 mt-2">
-                          {currentProject.expected_end_date
-                            ? Math.max(
-                                0,
-                                Math.ceil(
-                                  (new Date(
-                                    currentProject.expected_end_date
-                                  ).getTime() -
-                                    new Date().getTime()) /
-                                    (1000 * 3600 * 24)
-                                )
-                              )
-                            : "N/A"}
-                        </p>
-                        <p className="text-sm text-orange-600 mt-1">
-                          Days remaining
-                        </p>
-                      </div>
-                      <div className="h-14 w-14 bg-orange-50 rounded-xl flex items-center justify-center">
-                        <Calendar className="w-7 h-7 text-orange-600" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
                 {/* Main Content - Single Column Layout */}
                 <div className="space-y-8">
                   {/* Project Information Card */}
@@ -848,16 +748,16 @@ export function DetailProject({
                       </div>
 
                       {/* Financial Information - Only if data exists */}
-                      {(currentProject.estimated_costing || 
-                        currentProject.total_sales_amount || 
-                        currentProject.total_costing_amount || 
-                        currentProject.total_billable_amount) && (
+                      {((Number(currentProject.estimated_costing) > 0) || 
+                        (Number(currentProject.total_sales_amount) > 0) || 
+                        (Number(currentProject.total_costing_amount) > 0) || 
+                        (Number(currentProject.total_billable_amount) > 0)) && (
                         <div>
                           <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
                             Financial Overview
                           </label>
                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                            {currentProject.estimated_costing && (
+                            {(Number(currentProject.estimated_costing) > 0)  && (
                               <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
                                 <p className="text-sm text-slate-700 font-medium">
                                   Estimated Cost
@@ -867,7 +767,7 @@ export function DetailProject({
                                 </p>
                               </div>
                             )}
-                            {currentProject.total_sales_amount && (
+                            {(Number(currentProject.total_sales_amount) > 0) && (
                               <div className="bg-emerald-50 p-4 rounded-lg border border-emerald-200">
                                 <p className="text-sm text-emerald-700 font-medium">
                                   Total Sales
@@ -877,7 +777,7 @@ export function DetailProject({
                                 </p>
                               </div>
                             )}
-                            {currentProject.total_costing_amount && (
+                            {(Number(currentProject.total_costing_amount) > 0) && (
                               <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
                                 <p className="text-sm text-blue-700 font-medium">
                                   Total Cost
@@ -887,7 +787,7 @@ export function DetailProject({
                                 </p>
                               </div>
                             )}
-                            {currentProject.total_billable_amount && (
+                            {(Number(currentProject.total_billable_amount) > 0) && (
                               <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
                                 <p className="text-sm text-purple-700 font-medium">
                                   Billable Amount
@@ -900,29 +800,6 @@ export function DetailProject({
                           </div>
                         </div>
                       )}
-
-                      {/* Progress Section */}
-                      <div>
-                        <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                          Project Progress
-                        </label>
-                        <div className="bg-slate-50 p-6 rounded-lg border border-slate-200">
-                          <div className="flex items-center justify-between mb-4">
-                            <span className="text-lg font-semibold text-slate-900">
-                              Overall Completion
-                            </span>
-                            <span className="text-2xl font-bold text-slate-800">
-                              {projectProgress}%
-                            </span>
-                          </div>
-                          <div className="w-full bg-slate-200 rounded-full h-4">
-                            <div
-                              className="bg-slate-600 h-4 rounded-full transition-all duration-500"
-                              style={{ width: `${projectProgress}%` }}
-                            />
-                          </div>
-                        </div>
-                      </div>
                     </div>
                   </div>
                 </div>
