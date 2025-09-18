@@ -170,10 +170,6 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
                 <p className="text-sm text-gray-600">SubTask Details</p>
               </div>
             </div>
-            
-            {subtask.description && (
-              <p className="text-gray-700 leading-relaxed">{subtask.description}</p>
-            )}
           </div>
 
           <div className="flex items-center gap-3">
