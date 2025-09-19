@@ -160,7 +160,7 @@ export function DetailProject({
     "Task",
     selectedTask?.name || "",
     {
-      fields: ['name', 'subject', 'status', 'priority', 'exp_start_date', 'exp_end_date', 'progress', 'description', 'project'],
+      fields: ['name', 'subject', 'status', 'priority', 'exp_start_date', 'exp_end_date', 'progress', 'description', 'project','team','company'],
       revalidateIfStale: true,
       revalidateOnFocus: true,
       revalidateOnReconnect: true,
@@ -651,21 +651,7 @@ export function DetailProject({
                         Project Information
                       </h3>
                     </div>
-                    <div className="p-8 space-y-6">
-                      {/* Description */}
-                      {currentProject.description && (
-                        <div>
-                          <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                            Description
-                          </label>
-                          <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-                            <p className="text-slate-900 leading-relaxed">
-                              {currentProject.description}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
+                    <div className="p-8 space-y-6">                    
                       {/* Project Dates */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {currentProject.expected_start_date && (
@@ -706,7 +692,7 @@ export function DetailProject({
                       </div>
 
                       {/* Project Meta Information */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {currentProject.customer && (
                           <div>
                             <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
@@ -719,20 +705,6 @@ export function DetailProject({
                             </div>
                           </div>
                         )}
-
-                        {currentProject.project_type && (
-                          <div>
-                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                              Project Type
-                            </label>
-                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-                              <p className="text-slate-900 font-medium">
-                                {currentProject.project_type}
-                              </p>
-                            </div>
-                          </div>
-                        )}
-
                         {currentProject.priority && (
                           <div>
                             <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
@@ -745,8 +717,46 @@ export function DetailProject({
                             </div>
                           </div>
                         )}
-                      </div>
 
+                        {currentProject.team && (
+                          <div>
+                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                              Team
+                            </label>
+                            <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                              <p className="text-blue-900 font-medium">
+                                {currentProject.team}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {currentProject.company && (
+                          <div>
+                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                              Company
+                            </label>
+                            <div className="p-3 bg-green-50 rounded-lg border border-green-200">
+                              <p className="text-green-900 font-medium">
+                                {currentProject.company}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      {/* Description */}
+                      {(currentProject.description || currentProject.project_description || currentProject.notes) && (
+                        <div>
+                          <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                            Description
+                          </label>
+                          <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
+                            <p className="text-slate-900 leading-relaxed whitespace-pre-wrap break-words overflow-wrap-anywhere">
+                              {currentProject.description || currentProject.project_description || currentProject.notes}
+                            </p>
+                          </div>
+                        </div>
+                      )}
                       {/* Financial Information - Only if data exists */}
                       {((Number(currentProject.estimated_costing) > 0) || 
                         (Number(currentProject.total_sales_amount) > 0) || 
