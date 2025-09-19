@@ -1033,16 +1033,26 @@ export const DocumentsPage: React.FC = () => {
                                 
                                 {/* Tasks section for template projects */}
                                 {(() => {
-                                  const tasks = getPhaseTasks(phase);                               
+                                  const tasks = getPhaseTasks(phase);
+                                  const tasksWithFiles = tasks.filter((task: any) => {
+                                    const taskFiles = getTaskFilesForUser(task);
+                                    return taskFiles.length > 0;
+                                  });
+                                  
+                                  // Don't render the section if no tasks with files
+                                  if (tasksWithFiles.length === 0) {
+                                    return null;
+                                  }
+                                  
                                   return (
                                     <div className="border-t border-gray-200 pt-4">
                                       <h4 className="text-md font-semibold text-gray-900 mb-3 px-4 flex items-center gap-2">
                                         <CheckSquare className="h-4 w-4" />
-                                        Tasks ({tasks.length})
+                                        Tasks ({tasksWithFiles.length})
                                       </h4>
-                                      {tasks.length > 0 ? (
+                                      {tasksWithFiles.length > 0 ? (
                                         <div className="space-y-2">
-                                          {tasks.map((task: any) => {
+                                          {tasksWithFiles.map((task: any) => {
                                             const taskKey = `${task.name}-template`;
                                             return (
                                               <div key={task.name} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -1059,11 +1069,14 @@ export const DocumentsPage: React.FC = () => {
                                                   <div className="flex items-center gap-2 ml-4">
                                                     {(() => {
                                                       const taskFiles = getTaskFilesForUser(task);
-                                                      return taskFiles.length > 0 && (
-                                                        <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
-                                                          {taskFiles.length} Documents
-                                                        </span>
-                                                      );
+                                                      if (taskFiles.length > 0) {
+                                                        return (
+                                                          <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                                                            {taskFiles.length} Documents
+                                                          </span>
+                                                        );
+                                                      }
+                                                      return null;
                                                     })()}
                                                     {expandedTasks.has(taskKey) ? (
                                                       <ChevronUp className="h-4 w-4 text-gray-400" />
@@ -1089,19 +1102,23 @@ export const DocumentsPage: React.FC = () => {
                                                     {/* SubTasks Section */}
                                                     {(() => {
                                                       const taskSubTasks = getTaskSubTasks(task);
+                                                      const subTasksWithFiles = taskSubTasks.filter((subTask) => {
+                                                        const subTaskFiles = getSubTaskFilesForUser(subTask);
+                                                        return subTaskFiles.length > 0;
+                                                      });
                                                       
-                                                      if (taskSubTasks.length === 0) {
-                                                        return null; // Don't show SubTask section if no subtasks
+                                                      if (subTasksWithFiles.length === 0) {
+                                                        return null; // Don't show SubTask section if no subtasks with files
                                                       }
                                                       
                                                       return (
                                                         <div className="border-t border-gray-200 pt-4">
                                                           <h5 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
                                                             <CheckSquare className="h-3 w-3" />
-                                                            SubTasks ({taskSubTasks.length})
+                                                            SubTasks ({subTasksWithFiles.length})
                                                           </h5>
                                                           <div className="space-y-2">
-                                                            {taskSubTasks.map((subTask) => {
+                                                            {subTasksWithFiles.map((subTask) => {
                                                               const subTaskKey = `${subTask.name}-subtask`;
                                                               const subTaskFiles = getSubTaskFilesForUser(subTask);
                                                               
@@ -1119,11 +1136,11 @@ export const DocumentsPage: React.FC = () => {
         
                                                                     </div>
                                                                     <div className="flex items-center gap-2 ml-4">
-                                                                      {subTaskFiles.length > 0 && (
+                                                                      {subTaskFiles.length > 0 ? (
                                                                         <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
                                                                           {subTaskFiles.length} Documents
                                                                         </span>
-                                                                      )}
+                                                                      ) : null}
                                                                       {expandedTasks.has(subTaskKey) ? (
                                                                         <ChevronUp className="h-3 w-3 text-gray-400" />
                                                                       ) : (
@@ -1177,17 +1194,26 @@ export const DocumentsPage: React.FC = () => {
                                 
                                 {/* Tasks section */}
                                 {(() => {
-                                  const tasks = getPhaseTasks(phase);                                 
-                                  // Always show the tasks section for debugging
+                                  const tasks = getPhaseTasks(phase);
+                                  const tasksWithFiles = tasks.filter((task: any) => {
+                                    const taskFiles = getTaskFilesForUser(task);
+                                    return taskFiles.length > 0;
+                                  });
+                                  
+                                  // Don't render the section if no tasks with files
+                                  if (tasksWithFiles.length === 0) {
+                                    return null;
+                                  }
+                                  
                                   return (
                                     <div className="border-t border-gray-200 pt-4">
                                       <h4 className="text-md font-semibold text-gray-900 mb-3 px-4 flex items-center gap-2">
                                         <CheckSquare className="h-4 w-4" />
-                                        Tasks ({tasks.length})
+                                        Tasks ({tasksWithFiles.length})
                                       </h4>
-                                      {tasks.length > 0 ? (
+                                      {tasksWithFiles.length > 0 ? (
                                         <div className="space-y-2">
-                                          {tasks.map((task: any) => {
+                                          {tasksWithFiles.map((task: any) => {
                                             const taskKey = `${task.name}-nontemplate`;
                                             return (
                                               <div key={task.name} className="border border-gray-200 rounded-lg overflow-hidden">
@@ -1204,11 +1230,14 @@ export const DocumentsPage: React.FC = () => {
                                                   <div className="flex items-center gap-2 ml-4">
                                                     {(() => {
                                                       const taskFiles = getTaskFilesForUser(task);
-                                                      return taskFiles.length > 0 && (
-                                                        <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
-                                                          {taskFiles.length} Documents
-                                                        </span>
-                                                      );
+                                                      if (taskFiles.length > 0) {
+                                                        return (
+                                                          <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                                                            {taskFiles.length} Documents
+                                                          </span>
+                                                        );
+                                                      }
+                                                      return null;
                                                     })()}
                                                     {expandedTasks.has(taskKey) ? (
                                                       <ChevronUp className="h-4 w-4 text-gray-400" />
@@ -1234,19 +1263,23 @@ export const DocumentsPage: React.FC = () => {
                                                     {/* SubTasks Section */}
                                                     {(() => {
                                                       const taskSubTasks = getTaskSubTasks(task);
+                                                      const subTasksWithFiles = taskSubTasks.filter((subTask) => {
+                                                        const subTaskFiles = getSubTaskFilesForUser(subTask);
+                                                        return subTaskFiles.length > 0;
+                                                      });
                                                       
-                                                      if (taskSubTasks.length === 0) {
-                                                        return null; // Don't show SubTask section if no subtasks
+                                                      if (subTasksWithFiles.length === 0) {
+                                                        return null; // Don't show SubTask section if no subtasks with files
                                                       }
                                                       
                                                       return (
                                                         <div className="border-t border-gray-200 pt-4">
                                                           <h5 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
                                                             <CheckSquare className="h-3 w-3" />
-                                                            SubTasks ({taskSubTasks.length})
+                                                            SubTasks ({subTasksWithFiles.length})
                                                           </h5>
                                                           <div className="space-y-2">
-                                                            {taskSubTasks.map((subTask) => {
+                                                            {subTasksWithFiles.map((subTask) => {
                                                               const subTaskKey = `${subTask.name}-subtask`;
                                                               const subTaskFiles = getSubTaskFilesForUser(subTask);
                                                               
@@ -1263,11 +1296,11 @@ export const DocumentsPage: React.FC = () => {
                                                                       )}
                                                                     </div>
                                                                     <div className="flex items-center gap-2 ml-4">
-                                                                      {subTaskFiles.length > 0 && (
+                                                                      {subTaskFiles.length > 0 ? (
                                                                         <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
                                                                           {subTaskFiles.length} Documents
                                                                         </span>
-                                                                      )}
+                                                                      ) : null}
                                                                       {expandedTasks.has(subTaskKey) ? (
                                                                         <ChevronUp className="h-3 w-3 text-gray-400" />
                                                                       ) : (
