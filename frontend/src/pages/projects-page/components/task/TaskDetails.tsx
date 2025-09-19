@@ -355,7 +355,6 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                 <div className="col-span-5 text-sm font-medium text-gray-700">SubTask</div>
                 <div className="col-span-2 text-sm font-medium text-gray-700 text-center">Status</div>
                 <div className="col-span-2 text-sm font-medium text-gray-700 text-center">Assign To</div>
-                <div className="col-span-2 text-sm font-medium text-gray-700 text-center">Actions</div>
               </div>
             </div>
 
@@ -363,7 +362,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
             <div className="divide-y divide-gray-100">
               {taskSubTasks && taskSubTasks.length > 0 ? (
                 taskSubTasks.map((subtask: any, index: number) => (
-                  <div key={subtask.name} className="grid grid-cols-12 gap-4 px-6 py-4 hover:bg-gray-50 transition-colors">
+                  <div key={subtask.name} className="grid grid-cols-12 gap-4 px-6 py-4 hover:bg-gray-50 transition-colors" onClick={() => onViewSubTaskDetails?.(subtask)}>
                     <div className="col-span-1 flex items-center">
                       <span className="text-sm text-gray-600">{index + 1}</span>
                     </div>
@@ -383,18 +382,6 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                     </div>
                     <div className="col-span-2 flex items-center justify-center">
                       <SubTaskAssignment subtask={subtask} />
-                    </div>
-                    <div className="col-span-2 flex items-center justify-center">
-                      {onViewSubTaskDetails && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => onViewSubTaskDetails(subtask)}
-                          className="h-7 px-2 text-xs"
-                        >
-                          View Details
-                        </Button>
-                      )}
                     </div>
                   </div>
                 ))
