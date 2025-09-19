@@ -45,6 +45,12 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
     'project_phase'
   );
 
+  // Fetch project data to get project_name
+  const { data: projectData } = useFrappeGetDocList('Project', {
+  fields: ['project_name'],
+  filters: [['name', '=', projectName]]
+});
+
   // Use currentPhase if available, otherwise fallback to phase prop
   const activePhase = currentPhase || phase;
 
@@ -410,12 +416,8 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Phase ID</span>
-              <span className="text-gray-900 font-semibold">{activePhase.name}</span>
-            </div>
-            <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Project</span>
-              <span className="text-gray-900 font-semibold">{projectName}</span>
+              <span className="text-gray-600 font-medium">Project Name</span>
+              <span className="text-gray-900 font-semibold">{projectData?.[0]?.project_name || projectName}</span>
             </div>
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
               <span className="text-gray-600 font-medium">Status</span>
@@ -459,10 +461,6 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
                 )}
               </div>
             </div>
-            <div className="flex items-center justify-between py-3">
-              <span className="text-gray-600 font-medium">Estimated Cost</span>
-              <span className="text-xl font-bold text-green-600">{formatCurrency(phase.costing)}</span>
-            </div>
           </div>
         </div>
       </div>
@@ -471,6 +469,13 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
       <div className="bg-white border border-gray-200 rounded-xl p-6">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-semibold text-gray-900">Tasks in this Phase</h3>
+          <Button 
+            onClick={() => setIsCreateTaskModalOpen(true)}
+            className="flex items-center gap-2"
+          >
+            <Plus className="h-4 w-4" />
+            Add Task
+          </Button>
         </div>
 
         {tasksLoading ? (

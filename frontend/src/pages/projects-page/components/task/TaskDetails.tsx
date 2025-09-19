@@ -29,6 +29,23 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
   const [isCreateSubTaskModalOpen, setIsCreateSubTaskModalOpen] = useState(false);
   const [isEditTaskOpen, setIsEditTaskOpen] = useState(false);
   const [isDeleteTaskOpen, setIsDeleteTaskOpen] = useState(false);
+  const [tooltipContent, setTooltipContent] = useState<string | null>(null);
+  const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
+
+  // Tooltip functions
+  const showTooltip = (content: string, event: React.MouseEvent) => {
+    setTooltipContent(content);
+    setTooltipPosition({ x: event.clientX, y: event.clientY });
+  };
+
+  const hideTooltip = () => {
+    setTooltipContent(null);
+  };
+
+  const { data: projectData } = useFrappeGetDocList('Project', {
+    fields: ['project_name'],
+    filters: [['name', '=', projectName]]
+  });
 
   // Hook for updating phase progress when task changes
   const { updatePhaseProgressForTask } = useProjectProgressUpdate();
@@ -54,9 +71,10 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
   // Get assigned user info if available
   const assignedUser = taskAssignment && taskAssignment.length > 0 ? taskAssignment[0].allocated_to : null;
   const { data: userInfo } = useFrappeGetDoc('User', assignedUser || undefined, {
-    fields: ['name', 'full_name', 'email', 'user_image']
+    fields: ['name', 'full_name', 'email', 'user_image'],
+    filters: [['email', '=', assignedUser]],
+    limit:1
   });
-
   const formatDate = (dateString?: string | null) => {
     if (!dateString) return 'N/A';
     return new Date(dateString).toLocaleDateString();
@@ -127,9 +145,31 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
       filters: [['reference_type', '=', 'SubTask'], ['reference_name', '=', subtask?.name || '']],
     });
     const assignedUser = assignmentData?.[0]?.allocated_to;
+    
+    // Get user's full name
+    const { data: userInfo } = useFrappeGetDoc('User', assignedUser || undefined, {
+      fields: ['name', 'full_name', 'email'],
+      filters: [['email', '=', assignedUser]],
+    });
+    
+    const displayName = userInfo?.full_name || assignedUser;
+    
     return (
       <div className="flex items-center gap-2">
-        <span>{assignedUser}</span>
+        {(() => {
+          return assignedUser ? (
+            <span 
+              className="text-sm text-gray-700 truncate inline-block max-w-full"
+              title={displayName && displayName.length > 15 ? displayName : undefined}
+              onMouseEnter={(e) => displayName && displayName.length > 15 && showTooltip(displayName, e)}
+              onMouseLeave={hideTooltip}
+            >
+              {displayName && displayName.length > 15 ? `${displayName.substring(0, 15)}...` : displayName}
+            </span>
+          ) : (
+            <span className="text-xs text-gray-400">Unassigned</span>
+          );
+        })()}
       </div>
     );
   };
@@ -276,12 +316,8 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Task ID</span>
-              <span className="text-gray-900 font-semibold">{task.name}</span>
-            </div>
-            <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Project</span>
-              <span className="text-gray-900 font-semibold">{projectName}</span>
+              <span className="text-gray-600 font-medium">Project Name</span>
+              <span className="text-gray-900 font-semibold">{projectData?.[0]?.project_name || projectName}</span>
             </div>
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
               <span className="text-gray-600 font-medium">Status</span>
@@ -314,10 +350,6 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                   : 'N/A'}
               </span>
             </div>
-            <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Progress</span>
-              <span className="text-xl font-bold text-orange-600">{task.progress || 0}%</span>
-            </div>
             <div className="flex items-center justify-between py-3">
               <span className="text-gray-600 font-medium">Assigned To</span>
               {taskAssignment && taskAssignment.length > 0 ? (
@@ -338,6 +370,13 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
       <div className="bg-white border border-gray-200 rounded-xl p-6">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-semibold text-gray-900">SubTasks</h3>
+          <Button 
+              onClick={() => setIsCreateSubTaskModalOpen(true)}
+              className="flex items-center gap-2"
+          >
+            <Plus className="h-4 w-4" />
+            Add SubTask
+          </Button>
         </div>
 
         {subtasksLoading ? (
@@ -392,7 +431,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                           onClick={() => onViewSubTaskDetails(subtask)}
                           className="h-7 px-2 text-xs"
                         >
-                          View Details
+                          View
                         </Button>
                       )}
                     </div>
@@ -472,6 +511,19 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
         onClose={() => setIsDeleteTaskOpen(false)}
         onSuccess={handleDeleteSuccess}
       />
+
+      {/* Tooltip */}
+      {tooltipContent && (
+        <div
+          className="fixed z-50 bg-black text-white px-2 py-1 rounded text-sm pointer-events-none"
+          style={{
+            left: tooltipPosition.x + 10,
+            top: tooltipPosition.y - 30,
+          }}
+        >
+          {tooltipContent}
+        </div>
+      )}
     </div>
   );
 };

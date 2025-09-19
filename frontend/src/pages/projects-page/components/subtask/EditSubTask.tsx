@@ -233,12 +233,10 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
             >
               <option value="">Select user...</option>
               {projectUsers?.map((projectUser) => (
-                <option 
-                  key={projectUser.name} 
-                  value={projectUser.user || projectUser.name}
-                >
-                  {projectUser.user || projectUser.name}
-                </option>
+                <option key={projectUser.user || projectUser.name} value={projectUser.user || projectUser.name}>
+                    {projectUser.full_name || projectUser.name} 
+                    {projectUser.email && ` (${projectUser.email})`}
+                  </option>
               ))}
             </select>
             {usersLoading && <span className="text-sm text-gray-500">Loading users...</span>}

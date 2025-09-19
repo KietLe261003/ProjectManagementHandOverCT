@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useFrappeCreateDoc } from 'frappe-react-sdk';
+import { useFrappeCreateDoc, useFrappeGetDocList } from 'frappe-react-sdk';
 import {
   Dialog,
   DialogContent,
@@ -41,6 +41,10 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
   const { createDoc, loading, error } = useFrappeCreateDoc();
   const { assignPhase } = usePhaseAssignment();
   
+  const { data: projectData } = useFrappeGetDocList('Project', {
+  fields: ['project_name'],
+  filters: [['name', '=', projectName]]
+});
   // Fetch project users for assignment dropdown
   //const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
 
@@ -122,7 +126,7 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
         <DialogHeader>
           <DialogTitle>Create New Project Phase</DialogTitle>
           <DialogDescription>
-            Add a new phase to organize tasks and milestones for "{projectName}".
+            Add a new phase to organize tasks and milestones for "{projectData?.[0]?.project_name || projectName}".
           </DialogDescription>
         </DialogHeader>
 
