@@ -221,7 +221,7 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
             Create New Task
           </DialogTitle>
           <DialogDescription>
-            Create a new task for project: <strong>{projectName}</strong>
+            Create a new task for project: <strong>{projectData?.project_name}</strong>
             {phaseId && (
               <>
                 <br />

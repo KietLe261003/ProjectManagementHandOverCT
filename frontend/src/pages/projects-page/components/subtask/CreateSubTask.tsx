@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useFrappeCreateDoc } from 'frappe-react-sdk';
+import { useFrappeCreateDoc, useFrappeGetDocList } from 'frappe-react-sdk';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -46,6 +46,12 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
   const { createDoc, loading } = useFrappeCreateDoc();
   const { assignSubTask } = useSubTaskAssignment();
   const { calculateAndUpdateTaskProgress } = useTaskProgressCalculation();
+  
+  // Fetch task data to display task name
+  const { data: taskData } = useFrappeGetDocList('Task', {
+    fields: ['name', 'subject'],
+    filters: [['name', '=', formData.task || '']],
+  });
   
   // Fetch project users for assignment dropdown
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
@@ -175,14 +181,6 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
             <span className="text-2xl">📌</span>
             Create New SubTask
           </DialogTitle>
-          <DialogDescription>
-            Create a new subtask for project: <strong>{projectName}</strong>
-            {parentTask && (
-              <span className="block mt-1">
-                Parent Task: <strong>{parentTask}</strong>
-              </span>
-            )}
-          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -201,25 +199,6 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
                 <p className="text-sm text-red-600 mt-1">{errors.subject}</p>
               )}
             </div>
-
-            <div className='flex flex-col gap-4'>
-              <Label htmlFor="task">Parent Task *</Label>
-              <Input
-                id="task"
-                value={formData.task}
-                onChange={(e) => handleInputChange('task', e.target.value)}
-                placeholder="Enter parent task ID..."
-                className={errors.task ? 'border-red-500' : ''}
-                disabled={isSubmitting || loading}
-              />
-              {errors.task && (
-                <p className="text-sm text-red-600 mt-1">{errors.task}</p>
-              )}
-              <p className="text-sm text-gray-500 mt-1">
-                Enter the Task ID that this subtask belongs to
-              </p>
-            </div>
-
             <div className='flex flex-col gap-4'>
               <Label htmlFor="description">Description</Label>
               <textarea
@@ -245,11 +224,9 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
               >
                 <option value="">Select user...</option>
                 {projectUsers?.map((projectUser) => (
-                  <option 
-                    key={projectUser.name} 
-                    value={projectUser.user || projectUser.name}
-                  >
-                    {projectUser.user || projectUser.name}
+                  <option key={projectUser.user || projectUser.name} value={projectUser.user || projectUser.name}>
+                    {projectUser.full_name || projectUser.name} 
+                    {projectUser.email && ` (${projectUser.email})`}
                   </option>
                 ))}
               </select>
