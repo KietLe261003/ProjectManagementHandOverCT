@@ -151,7 +151,6 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
               <option value="Low">Low</option>
               <option value="Medium">Medium</option>
               <option value="High">High</option>
-              <option value="Critical">Critical</option>
             </select>
           </div>
 
@@ -166,7 +165,6 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
                   value={formData.start_date}
                   onChange={(e) => handleInputChange('start_date', e.target.value)}
                 />
-                <CalendarIcon className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
             </div>
             <div className="space-y-2">
@@ -179,7 +177,6 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
                   onChange={(e) => handleInputChange('end_date', e.target.value)}
                   min={formData.start_date || undefined}
                 />
-                <CalendarIcon className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
             </div>
           </div>
