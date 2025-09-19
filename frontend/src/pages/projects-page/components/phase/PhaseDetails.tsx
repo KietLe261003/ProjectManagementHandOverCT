@@ -490,7 +490,6 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
                 <div className="col-span-2 text-sm font-medium text-gray-700 text-center">Assign to</div>
                 <div className="col-span-2 text-sm font-medium text-gray-700 text-center">Status</div>
                 <div className="col-span-1 text-sm font-medium text-gray-700 text-center">Priority</div>
-                <div className="col-span-1 text-sm font-medium text-gray-700 text-center">Actions</div>
               </div>
             </div>
 
@@ -498,7 +497,7 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
             <div className="divide-y divide-gray-100">
               {phaseTasks && phaseTasks.length > 0 ? (
                 phaseTasks.map((task: any, index: number) => (
-                  <div key={task.name} className="grid grid-cols-12 gap-4 px-6 py-4 hover:bg-gray-50 transition-colors">
+                  <div key={task.name} className="grid grid-cols-12 gap-4 px-6 py-4 hover:bg-gray-50 transition-colors" onClick={() => onViewTaskDetails?.(task)}>
                     <div className="col-span-1 flex items-center">
                       <span className="text-sm text-gray-600">{index + 1}</span>
                     </div>
@@ -551,18 +550,6 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
                         <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(task.priority)}`}>
                           {task.priority}
                         </span>
-                      )}
-                    </div>
-                    <div className="col-span-1 flex items-center justify-center">
-                      {onViewTaskDetails && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => onViewTaskDetails(task)}
-                          className="h-7 px-2 text-xs"
-                        >
-                          View
-                        </Button>
                       )}
                     </div>
                   </div>
