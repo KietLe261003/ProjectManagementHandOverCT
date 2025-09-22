@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import type { Project } from "@/types/Projects/Project";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { ProjectTaskManagement } from "../ProjectTaskManagement";
+import { FileAttachments } from "@/components/FileAttachments";
 import { PhaseDetails } from "../phase/PhaseDetails";
 import { TaskDetails } from "../task/TaskDetails";
 import { SubTaskDetails } from "../subtask/SubTaskDetails";
@@ -745,6 +746,20 @@ export function DetailProject({
                   </div>
                   </div>
                  </div>
+
+                {/* Project Documents Section */}
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+                  <div className="px-8 py-6">
+                    <FileAttachments
+                      doctype="Project"
+                      docname={project?.name}
+                      title="Project Documents"
+                      allowUpload={true}
+                      allowDelete={true}
+                      className="mt-0"
+                    />
+                  </div>
+                </div>
                 </div>
               </div>
             )}
