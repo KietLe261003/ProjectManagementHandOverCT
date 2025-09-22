@@ -89,9 +89,7 @@ const DeleteTask: React.FC<DeleteTaskProps> = ({ task, isOpen, onClose, onSucces
                 // Tìm task trong child table của phase này
                 const taskIndex = phaseTasks.findIndex((pt: any) => pt.task === task.name);
                 
-                if (taskIndex >= 0) {
-                  console.log(`Found task ${task.name} in phase ${phase.name}, will remove from child table...`);
-                  
+                if (taskIndex >= 0) {                  
                   // Remove task from child table
                   phaseTasks.splice(taskIndex, 1);
                   
@@ -125,7 +123,6 @@ const DeleteTask: React.FC<DeleteTaskProps> = ({ task, isOpen, onClose, onSucces
               });
               
               if (updateResponse.ok) {
-                console.log(`Successfully removed task ${task.name} from phase ${phaseToUpdate.name}`);
               } else {
                 console.warn(`Failed to update phase ${phaseToUpdate.name} after removing task`);
               }
@@ -140,9 +137,7 @@ const DeleteTask: React.FC<DeleteTaskProps> = ({ task, isOpen, onClose, onSucces
         console.warn('Error checking phases for task references:', err);
       }
 
-      await deleteDoc('Task', task.name);
-      console.log(`Successfully deleted task ${task.name}`);
-      
+      await deleteDoc('Task', task.name);      
       if (onSuccess) {
         onSuccess();
       }

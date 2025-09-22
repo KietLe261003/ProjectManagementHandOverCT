@@ -10,6 +10,8 @@ import {
   Calendar,
   BarChart3,
   Settings,
+  ChevronsLeft,
+  ChevronsRight,
 } from 'lucide-react';
 
 const navigation = [
@@ -21,7 +23,6 @@ const navigation = [
   { name: 'Rủi ro', href: '/risk', icon: AlertTriangle, subtitle: 'Quản lý rủi ro dự án' },
   { name: 'Lịch họp', href: '/meetings', icon: Calendar, subtitle: 'Quản lý cuộc họp và gate review' },
   { name: 'Báo cáo', href: '/reports', icon: BarChart3, subtitle: 'Báo cáo và thống kê' },
-  { name: 'Cài đặt', href: '/settings', icon: Settings, subtitle: 'Cài đặt hệ thống' },
 ];
 
 interface SidebarProps {
@@ -34,13 +35,25 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false, onToggle })
 
   return (
     <div
-      className={`flex flex-col bg-white shadow-lg border-r border-gray-200 transition-all duration-300 ${
+      className={`flex flex-col bg-white shadow-lg border-r border-gray-200 transition-all duration-300 relative ${
         collapsed ? "w-20" : "w-85"
       }`}
     >
+      {/* Toggle Button - Positioned in middle */}
+      <button
+        onClick={onToggle}
+        className="absolute top-1/2 -right-4 transform -translate-y-1/2 z-50 w-8 h-8 bg-white border border-gray-200 rounded-full shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center hover:bg-gray-50"
+        title={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
+      >
+        {collapsed ? (
+          <ChevronsRight className="h-4 w-4 text-gray-700 font-bold" strokeWidth={3} />
+        ) : (
+          <ChevronsLeft className="h-4 w-4 text-gray-700 font-bold" strokeWidth={3} />
+        )}
+      </button>
       {/* Logo */}
-      <div className="flex items-center justify-between h-16 px-4 border-b border-gray-200">
-        {!collapsed && (
+      <div className="flex items-center justify-center h-16 px-4 border-b border-gray-200">
+        {!collapsed ? (
           <div className="flex items-center space-x-2">
             <div className="w-10 h-10 rounded-lg overflow-hidden">
               <img
@@ -53,10 +66,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false, onToggle })
               R&D Management
             </span>
           </div>
-        )}
-        {collapsed && (
-          <div className="w-12 h-10 bg-blue-600 rounded-lg flex items-center justify-center mx-auto">
-            <span className="text-white font-bold text-sm">RD</span>
+        ) : (
+          <div className="w-10 h-10 rounded-lg overflow-hidden">
+            <img
+              src="https://ctuav.vn/wp-content/uploads/2024/08/Logo-moi-ctuav-e1755917887778.png"
+              alt="R&D"
+              className="w-full h-full object-contain bg-white"
+            />
           </div>
         )}
       </div>
@@ -115,29 +131,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false, onToggle })
           );
         })}
       </nav>
-
-      {/* User Profile */}
-      <div className="p-4 border-t border-gray-200">
-        <div
-          className={`flex items-center ${
-            collapsed ? "justify-center" : "space-x-3"
-          }`}
-        >
-          <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
-            <span className="text-white font-medium text-sm">AU</span>
-          </div>
-          {!collapsed && (
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-900 truncate">
-                Admin User
-              </p>
-              <p className="text-xs text-gray-500 truncate">
-                System Administrator
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 };

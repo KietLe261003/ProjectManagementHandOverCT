@@ -129,20 +129,13 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
         assign_to: formData.assign_to || undefined // Only include if not empty
       };
 
-      console.log('Creating task with data:', taskData);
-      console.log('Date fields:', {
-        exp_start_date: formData.exp_start_date,
-        exp_end_date: formData.exp_end_date
-      });
 
       // Use the service to create task with optional phase
       const result = await createTaskWithPhase(taskData);
-      console.log('Task with phase created:', result);
 
       // Show success message with assignment info
       let successMessage = `Task "${formData.subject}" has been created successfully.`;
       if (result.todo && formData.assign_to) {
-        console.log('Task assigned and ToDo created for:', formData.assign_to);
         successMessage += ` Task has been assigned to ${formData.assign_to}.`;
       }
       
@@ -228,7 +221,7 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
             Create New Task
           </DialogTitle>
           <DialogDescription>
-            Create a new task for project: <strong>{projectName}</strong>
+            Create a new task for project: <strong>{projectData?.project_name}</strong>
             {phaseId && (
               <>
                 <br />
@@ -243,12 +236,14 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="grid grid-cols-1 gap-4">
             <div className='flex flex-col gap-4'>
-              <Label htmlFor="subject">Task Subject *</Label>
+              <Label>
+                  Subject <span className="text-red-500">*</span>
+              </Label>
               <Input
                 id="subject"
                 value={formData.subject}
                 onChange={(e) => handleInputChange('subject', e.target.value)}
-                placeholder="Enter task subject..."
+                placeholder="Enter subject..."
                 className={errors.subject ? 'border-red-500' : ''}
               />
               {errors.subject && (
@@ -256,17 +251,7 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
               )}
             </div>
 
-            <div className='flex flex-col gap-4'>
-              <Label htmlFor="description">Description</Label>
-              <textarea
-                id="description"
-                value={formData.description}
-                onChange={(e) => handleInputChange('description', e.target.value)}
-                placeholder="Enter task description..."
-                rows={3}
-                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-              />
-            </div>
+            
 
             <div className="grid grid-cols-2 gap-4">
               <div className='flex flex-col gap-4'>
@@ -280,7 +265,6 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
                   <option value="Low">Low</option>
                   <option value="Medium">Medium</option>
                   <option value="High">High</option>
-                  <option value="Urgent">Urgent</option>
                 </select>
               </div>
 
@@ -330,33 +314,6 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className='flex flex-col gap-4'>
-                <Label htmlFor="expected_time">Expected Time (hours)</Label>
-                <Input
-                  id="expected_time"
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={formData.expected_time}
-                  onChange={(e) => handleInputChange('expected_time', Number(e.target.value))}
-                  placeholder="0"
-                />
-              </div>
-
-              <div className='flex flex-col gap-4'>
-                <Label htmlFor="task_weight">Task Weight</Label>
-                <Input
-                  id="task_weight"
-                  type="number"
-                  min="1"
-                  value={formData.task_weight}
-                  onChange={(e) => handleInputChange('task_weight', Number(e.target.value))}
-                  placeholder="1"
-                />
-              </div>
-            </div>
-
             {/* Date Fields */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -384,6 +341,18 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
                   </p>
                 )}
               </div>
+            </div>
+
+            <div className='flex flex-col gap-4'>
+              <Label htmlFor="description">Description</Label>
+              <textarea
+                id="description"
+                value={formData.description}
+                onChange={(e) => handleInputChange('description', e.target.value)}
+                placeholder="Enter task description..."
+                rows={3}
+                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              />
             </div>
           </div>
 

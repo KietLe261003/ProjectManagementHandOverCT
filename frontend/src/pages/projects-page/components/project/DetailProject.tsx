@@ -16,7 +16,6 @@ import { useForm } from "react-hook-form";
 import { mutate } from "swr";
 
 import { Button } from "@/components/ui/button";
-import { FileAttachments } from "@/components/FileAttachments";
 import type { Project } from "@/types/Projects/Project";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { ProjectTaskManagement } from "../ProjectTaskManagement";
@@ -24,9 +23,11 @@ import { PhaseDetails } from "../phase/PhaseDetails";
 import { TaskDetails } from "../task/TaskDetails";
 import { SubTaskDetails } from "../subtask/SubTaskDetails";
 import { TeamManagement } from "../team/TeamManagement";
+import ListDocument from "../documents/ListDocument";
 import EditProject from "./EditProject";
 import DeleteProject from "./DeleteProject";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
+import { useUserRoles } from "@/hooks/useUserRoles";
 // import { useProjectProgressUpdate } from '@/hooks/useProjectProgressUpdate'
 
 interface DetailProjectProps {
@@ -46,6 +47,7 @@ export function DetailProject({
     | "overview"
     | "tasks"
     | "team"
+    | "documents"
     | "phase-details"
     | "task-details"
     | "subtask-details"
@@ -102,10 +104,6 @@ export function DetailProject({
     }
   );
   const { call: deleteCall } = useFrappePostCall("frappe.client.delete");
-  const { call: removeMemberCall } = useFrappePostCall(
-    "todo.api.remove_project_member"
-  );
-
   // Fetch project owner details
   const {
     data: ownerData,
@@ -131,13 +129,38 @@ export function DetailProject({
       revalidateOnReconnect: true,
     }
   );
+   const {roles}=useUserRoles();
+  const hasProjectManager = roles.includes('Project Manager') || roles.includes('Projects Manager');
+   const canMarkAsCompleted = () => {
+    // Administrator can always mark as completed
+    if (currentUser === 'Administrator') {
+      return true;
+    }
+
+    // Project owner can mark as completed
+    if (project?.owner === currentUser) {
+      return true;
+    }
+
+    // Check if user is Project Manager (Owner Substitute)
+    const currentUserInProject = projectUsers.find((user: any) => user.user === currentUser);
+    if (currentUserInProject?.project_status === 'Project Manager (Owner Substitute)') {
+      return true;
+    }
+    if (hasProjectManager) {
+      return true;
+    }
+
+
+    return false;
+  };
 
   // Fetch task data for refresh after update
   const { data: taskData, mutate: refreshTask } = useFrappeGetDoc(
     "Task",
     selectedTask?.name || "",
     {
-      fields: ['name', 'subject', 'status', 'priority', 'exp_start_date', 'exp_end_date', 'progress', 'description', 'project'],
+      fields: ['name', 'subject', 'status', 'priority', 'exp_start_date', 'exp_end_date', 'progress', 'description', 'project','team','company'],
       revalidateIfStale: true,
       revalidateOnFocus: true,
       revalidateOnReconnect: true,
@@ -220,13 +243,6 @@ export function DetailProject({
     }
 
     try {
-      // Use custom API that doesn't send notification email
-      const result = await removeMemberCall({
-        project_name: project.name,
-        user: userToRemove,
-      });
-
-      console.log("Member removed successfully:", result);
 
       // Success - refresh data
       setTimeout(() => refreshProject(), 1000);
@@ -246,11 +262,6 @@ export function DetailProject({
         errorMessage.includes("email") ||
         errorMessage.includes("SMTP")
       ) {
-        // Email error - member might still be removed, just email failed
-        console.log(
-          "Email error detected when removing member, checking if removal was successful"
-        );
-
         // Refresh to check if member was actually removed
         setTimeout(() => {
           refreshProject();
@@ -279,9 +290,6 @@ export function DetailProject({
         // Refresh to sync the UI
         setTimeout(() => refreshProject(), 500);
       } else {
-        // Generic error with fallback to old method
-        console.log("Custom API failed, trying fallback method");
-
         try {
           // Fallback to direct deletion
           const userRecord = projectUsers.find(
@@ -542,6 +550,7 @@ export function DetailProject({
                 label: `Team (${(projectUsers?.length || 0) + 1})`,
                 icon: "👥",
               },
+              canMarkAsCompleted() && { id: "documents", label: "Documents", icon: "📄" },
               ...(selectedPhase
                 ? [
                     {
@@ -571,7 +580,7 @@ export function DetailProject({
                     },
                   ]
                 : []),
-            ].map((tab) => (
+            ].filter(Boolean).map((tab: any) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
@@ -630,106 +639,6 @@ export function DetailProject({
           <div className="space-y-8">
             {activeTab === "overview" && (
               <div className="space-y-8">
-                {/* Essential Project Stats */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
-                          Progress
-                        </p>
-                        <p className="text-3xl font-bold text-slate-900 mt-2">
-                          {projectProgress}%
-                        </p>
-                        <p className="text-sm text-emerald-600 mt-1">
-                          Project completion
-                        </p>
-                      </div>
-                      <div className="h-14 w-14 bg-slate-100 rounded-xl flex items-center justify-center">
-                        <svg
-                          className="w-7 h-7 text-slate-600"
-                          fill="currentColor"
-                          viewBox="0 0 20 20"
-                        >
-                          <path
-                            fillRule="evenodd"
-                            d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                            clipRule="evenodd"
-                          />
-                        </svg>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
-                          Team Size
-                        </p>
-                        <p className="text-3xl font-bold text-slate-900 mt-2">
-                          {(projectUsers?.length || 0) + 1}
-                        </p>
-                        <p className="text-sm text-slate-600 mt-1">
-                          Including project owner
-                        </p>
-                      </div>
-                      <div className="h-14 w-14 bg-slate-100 rounded-xl flex items-center justify-center">
-                        <Users className="w-7 h-7 text-slate-600" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
-                          Budget
-                        </p>
-                        <p className="text-2xl font-bold text-slate-900 mt-2">
-                          {formatCurrency(currentProject.estimated_costing)}
-                        </p>
-                        <p className="text-sm text-slate-600 mt-1">
-                          Estimated cost
-                        </p>
-                      </div>
-                      <div className="h-14 w-14 bg-emerald-50 rounded-xl flex items-center justify-center">
-                        <DollarSign className="w-7 h-7 text-emerald-600" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
-                          Days Left
-                        </p>
-                        <p className="text-3xl font-bold text-slate-900 mt-2">
-                          {currentProject.expected_end_date
-                            ? Math.max(
-                                0,
-                                Math.ceil(
-                                  (new Date(
-                                    currentProject.expected_end_date
-                                  ).getTime() -
-                                    new Date().getTime()) /
-                                    (1000 * 3600 * 24)
-                                )
-                              )
-                            : "N/A"}
-                        </p>
-                        <p className="text-sm text-orange-600 mt-1">
-                          Days remaining
-                        </p>
-                      </div>
-                      <div className="h-14 w-14 bg-orange-50 rounded-xl flex items-center justify-center">
-                        <Calendar className="w-7 h-7 text-orange-600" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
                 {/* Main Content - Single Column Layout */}
                 <div className="space-y-8">
                   {/* Project Information Card */}
@@ -742,21 +651,7 @@ export function DetailProject({
                         Project Information
                       </h3>
                     </div>
-                    <div className="p-8 space-y-6">
-                      {/* Description */}
-                      {currentProject.description && (
-                        <div>
-                          <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                            Description
-                          </label>
-                          <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-                            <p className="text-slate-900 leading-relaxed">
-                              {currentProject.description}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
+                    <div className="p-8 space-y-6">                    
                       {/* Project Dates */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {currentProject.expected_start_date && (
@@ -797,7 +692,7 @@ export function DetailProject({
                       </div>
 
                       {/* Project Meta Information */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {currentProject.customer && (
                           <div>
                             <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
@@ -810,20 +705,6 @@ export function DetailProject({
                             </div>
                           </div>
                         )}
-
-                        {currentProject.project_type && (
-                          <div>
-                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                              Project Type
-                            </label>
-                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-                              <p className="text-slate-900 font-medium">
-                                {currentProject.project_type}
-                              </p>
-                            </div>
-                          </div>
-                        )}
-
                         {currentProject.priority && (
                           <div>
                             <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
@@ -836,19 +717,57 @@ export function DetailProject({
                             </div>
                           </div>
                         )}
-                      </div>
 
+                        {currentProject.team && (
+                          <div>
+                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                              Team
+                            </label>
+                            <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
+                              <p className="text-blue-900 font-medium">
+                                {currentProject.team}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {currentProject.company && (
+                          <div>
+                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                              Company
+                            </label>
+                            <div className="p-3 bg-green-50 rounded-lg border border-green-200">
+                              <p className="text-green-900 font-medium">
+                                {currentProject.company}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      {/* Description */}
+                      {(currentProject.description || currentProject.project_description || currentProject.notes) && (
+                        <div>
+                          <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                            Description
+                          </label>
+                          <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
+                            <p className="text-slate-900 leading-relaxed whitespace-pre-wrap break-words overflow-wrap-anywhere">
+                              {currentProject.description || currentProject.project_description || currentProject.notes}
+                            </p>
+                          </div>
+                        </div>
+                      )}
                       {/* Financial Information - Only if data exists */}
-                      {(currentProject.estimated_costing || 
-                        currentProject.total_sales_amount || 
-                        currentProject.total_costing_amount || 
-                        currentProject.total_billable_amount) && (
+                      {((Number(currentProject.estimated_costing) > 0) || 
+                        (Number(currentProject.total_sales_amount) > 0) || 
+                        (Number(currentProject.total_costing_amount) > 0) || 
+                        (Number(currentProject.total_billable_amount) > 0)) && (
                         <div>
                           <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
                             Financial Overview
                           </label>
                           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                            {currentProject.estimated_costing && (
+                            {(Number(currentProject.estimated_costing) > 0)  && (
                               <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
                                 <p className="text-sm text-slate-700 font-medium">
                                   Estimated Cost
@@ -858,7 +777,7 @@ export function DetailProject({
                                 </p>
                               </div>
                             )}
-                            {currentProject.total_sales_amount && (
+                            {(Number(currentProject.total_sales_amount) > 0) && (
                               <div className="bg-emerald-50 p-4 rounded-lg border border-emerald-200">
                                 <p className="text-sm text-emerald-700 font-medium">
                                   Total Sales
@@ -868,7 +787,7 @@ export function DetailProject({
                                 </p>
                               </div>
                             )}
-                            {currentProject.total_costing_amount && (
+                            {(Number(currentProject.total_costing_amount) > 0) && (
                               <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
                                 <p className="text-sm text-blue-700 font-medium">
                                   Total Cost
@@ -878,7 +797,7 @@ export function DetailProject({
                                 </p>
                               </div>
                             )}
-                            {currentProject.total_billable_amount && (
+                            {(Number(currentProject.total_billable_amount) > 0) && (
                               <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
                                 <p className="text-sm text-purple-700 font-medium">
                                   Billable Amount
@@ -891,60 +810,6 @@ export function DetailProject({
                           </div>
                         </div>
                       )}
-
-                      {/* Progress Section */}
-                      <div>
-                        <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                          Project Progress
-                        </label>
-                        <div className="bg-slate-50 p-6 rounded-lg border border-slate-200">
-                          <div className="flex items-center justify-between mb-4">
-                            <span className="text-lg font-semibold text-slate-900">
-                              Overall Completion
-                            </span>
-                            <span className="text-2xl font-bold text-slate-800">
-                              {projectProgress}%
-                            </span>
-                          </div>
-                          <div className="w-full bg-slate-200 rounded-full h-4">
-                            <div
-                              className="bg-slate-600 h-4 rounded-full transition-all duration-500"
-                              style={{ width: `${projectProgress}%` }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Project Files Section */}
-                  <div className="bg-white rounded-xl shadow-sm border border-slate-200">
-                    <div className="px-8 py-6 border-b border-slate-200">
-                      <h3 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
-                        <div className="h-10 w-10 bg-slate-100 rounded-lg flex items-center justify-center">
-                          <svg
-                            className="h-6 w-6 text-slate-600"
-                            fill="currentColor"
-                            viewBox="0 0 20 20"
-                          >
-                            <path
-                              fillRule="evenodd"
-                              d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z"
-                              clipRule="evenodd"
-                            />
-                          </svg>
-                        </div>
-                        Project Files
-                      </h3>
-                    </div>
-                    <div className="p-8">
-                      <FileAttachments
-                        doctype="Project"
-                        docname={project.name}
-                        title=""
-                        allowUpload={true}
-                        allowDelete={true}
-                      />
                     </div>
                   </div>
                 </div>
@@ -965,6 +830,14 @@ export function DetailProject({
                 editOwnerForm={editOwnerForm}
                 setShowEditOwnerDialog={setShowEditOwnerDialog}
               />
+            )}
+
+            {activeTab === "documents" && (
+              <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
+                <div className="p-8">
+                  <ListDocument projectName={project?.name} />
+                </div>
+              </div>
             )}
 
             {activeTab === "tasks" && (
@@ -1090,14 +963,14 @@ export function DetailProject({
               </div>
               Quick Actions
             </h4>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="flex gap-4">
               <Button
                 variant="outline"
-                className="h-16 text-lg font-semibold bg-gradient-to-r from-green-50 to-emerald-50 hover:from-green-100 hover:to-emerald-100 border-green-300 text-green-700 hover:text-green-800"
+                className="flex-1 h-14 text-base font-semibold bg-gradient-to-r from-green-50 to-emerald-50 hover:from-green-100 hover:to-emerald-100 border-green-300 text-green-700 hover:text-green-800"
                 onClick={() => setActiveTab("tasks")}
               >
                 <svg
-                  className="w-6 h-6 mr-3"
+                  className="w-5 h-5 mr-2"
                   fill="currentColor"
                   viewBox="0 0 20 20"
                 >
@@ -1111,19 +984,11 @@ export function DetailProject({
               </Button>
               <Button
                 variant="outline"
-                className="h-16 text-lg font-semibold bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border-blue-300 text-blue-700 hover:text-blue-800"
+                className="flex-1 h-14 text-base font-semibold bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border-blue-300 text-blue-700 hover:text-blue-800"
                 onClick={() => setActiveTab("team")}
               >
-                <Users className="w-6 h-6 mr-3" />
+                <Users className="w-5 h-5 mr-2" />
                 Team Overview
-              </Button>
-              <Button
-                variant="outline"
-                className="h-16 text-lg font-semibold bg-gradient-to-r from-purple-50 to-pink-50 hover:from-purple-100 hover:to-pink-100 border-purple-300 text-purple-700 hover:text-purple-800"
-                onClick={() => setActiveTab("overview")}
-              >
-                <BarChart3 className="w-6 h-6 mr-3" />
-                View Analytics
               </Button>
             </div>
           </div>

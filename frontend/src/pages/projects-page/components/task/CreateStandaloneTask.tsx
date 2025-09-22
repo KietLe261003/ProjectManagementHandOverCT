@@ -140,7 +140,6 @@ export const CreateStandaloneTask: React.FC<CreateStandaloneTaskProps> = ({
             priority: formData.priority,
             date: new Date().toISOString().split('T')[0]
           });
-          console.log('ToDo created for assignment:', todoCreated);
         } catch (todoError) {
           console.error('Error creating ToDo for assignment:', todoError);
           // Don't fail the entire operation if ToDo creation fails

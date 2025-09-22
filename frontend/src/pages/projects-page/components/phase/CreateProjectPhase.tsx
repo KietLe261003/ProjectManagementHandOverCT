@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useFrappeCreateDoc } from 'frappe-react-sdk';
+import { useFrappeCreateDoc, useFrappeGetDocList } from 'frappe-react-sdk';
 import {
   Dialog,
   DialogContent,
@@ -41,8 +41,12 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
   const { createDoc, loading, error } = useFrappeCreateDoc();
   const { assignPhase } = usePhaseAssignment();
   
+  const { data: projectData } = useFrappeGetDocList('Project', {
+  fields: ['project_name'],
+  filters: [['name', '=', projectName]]
+});
   // Fetch project users for assignment dropdown
-  const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
+  //const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
 
   const handleInputChange = (field: string, value: string | number) => {
     setFormData(prev => ({
@@ -122,7 +126,7 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
         <DialogHeader>
           <DialogTitle>Create New Project Phase</DialogTitle>
           <DialogDescription>
-            Add a new phase to organize tasks and milestones for "{projectName}".
+            Add a new phase to organize tasks and milestones for "{projectData?.[0]?.project_name || projectName}".
           </DialogDescription>
         </DialogHeader>
 
@@ -151,7 +155,6 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
               <option value="Low">Low</option>
               <option value="Medium">Medium</option>
               <option value="High">High</option>
-              <option value="Critical">Critical</option>
             </select>
           </div>
 
@@ -166,7 +169,6 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
                   value={formData.start_date}
                   onChange={(e) => handleInputChange('start_date', e.target.value)}
                 />
-                <CalendarIcon className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
             </div>
             <div className="space-y-2">
@@ -179,7 +181,6 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
                   onChange={(e) => handleInputChange('end_date', e.target.value)}
                   min={formData.start_date || undefined}
                 />
-                <CalendarIcon className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
             </div>
           </div>
@@ -196,29 +197,6 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
               min="0"
               step="0.01"
             />
-          </div>
-
-          {/* Assignment */}
-          <div className="space-y-2">
-            <Label htmlFor="assign_to">Assign To</Label>
-            <select
-              id="assign_to"
-              value={formData.assign_to}
-              onChange={(e) => handleInputChange('assign_to', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              disabled={usersLoading}
-            >
-              <option value="">Select user...</option>
-              {projectUsers?.map((projectUser) => (
-                <option 
-                  key={projectUser.name} 
-                  value={projectUser.user || projectUser.name}
-                >
-                  {projectUser.user || projectUser.name}
-                </option>
-              ))}
-            </select>
-            {usersLoading && <span className="text-sm text-gray-500">Loading users...</span>}
           </div>
 
           {/* Details */}

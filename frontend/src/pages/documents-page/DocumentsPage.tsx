@@ -1,16 +1,20 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { 
   FileText, Users, FolderOpen, CheckSquare, 
   User, ChevronDown, ChevronUp, Image, ExternalLink
 } from 'lucide-react';
-import { useFrappeGetDocList, useFrappeDeleteDoc, useFrappeAuth, useFrappeGetDoc } from 'frappe-react-sdk';
+import { useFrappeGetDocList, useFrappeAuth, useFrappeGetDoc } from 'frappe-react-sdk';
 import { FileAttachments } from '@/components/FileAttachments';
+import { PhaseDocuments } from '@/components/PhaseDocuments';
 import type { Team } from '@/types/Todo/Team';
 import type { team_member } from '@/types/Todo/team_member';
 import type { Project } from '@/types/Projects/Project';
 import type { Phase } from '@/types';
 import type { Task } from '@/types';
+import type { SubTask } from '@/types/Todo/SubTask';
 import { mockProjectDocuments } from '@/data/mockProjectDocuments';
+import { useUserRoles } from '@/hooks/useUserRoles';
+import { useUserProjects } from '@/services';
 import {
   TemplateProjectTable,
   NavigationBreadcrumb,
@@ -42,18 +46,102 @@ interface BreadcrumbItem {
 type ViewType = 'teams' | 'projects' | 'phases' | 'tasks' | 'files' | 'project-detail';
 
 export const DocumentsPage: React.FC = () => {
-  const [currentView, setCurrentView] = useState<ViewType>('teams');
+  // Get current user first to determine initial view
+  const { currentUser } = useFrappeAuth();
+
+  // Get current user roles and check permissions
+  const { hasProjectsManager, isAdministrator } = useUserRoles();
+
+  // Determine user role for documents
+  const isProjectManager = currentUser === "Administrator" || isAdministrator || hasProjectsManager;
+  
+  // Get user's team leadership status
+  const { data: leaderTeams } = useFrappeGetDocList<Team>('Team', {
+    filters: [["teamlead", "=", currentUser || '']],
+    fields: ['name', 'team'],
+    limit: 0
+  });
+  const userLeaderTeams = leaderTeams?.map(team => team.name) || [];
+  const isTeamLeader = userLeaderTeams.length > 0;
+  
+  // Determine initial view based on user role and saved preference
+  const getInitialView = (): ViewType => {
+    // Try to get saved view from localStorage first
+    const savedView = localStorage.getItem('documents-page-view');
+    if (savedView && (savedView === 'teams' || savedView === 'projects')) {
+      // Validate that the user has permission to use the saved view
+      if (savedView === 'teams' && (isProjectManager || isTeamLeader)) {
+        return 'teams';
+      }
+      if (savedView === 'projects') {
+        return 'projects';
+      }
+    }
+    
+    // Fallback to default based on role
+    if (isProjectManager || isTeamLeader) return 'teams';
+    return 'projects'; // Members start with projects view
+  };
+  
+  const [currentView, setCurrentView] = useState<ViewType>(getInitialView());
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
-  // const [selectedPhase, setSelectedPhase] = useState<string | null>(null);
-  // const [selectedTask, setSelectedTask] = useState<string | null>(null);
+  const [selectedTask, setSelectedTask] = useState<any>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
   const [documentStatuses, setDocumentStatuses] = useState<Record<string, string>>({});
   const [expandedStages, setExpandedStages] = useState<Set<string>>(new Set());
+  const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
+  const [phasesWithTasks, setPhasesWithTasks] = useState<any[]>([]);
 
-  // Get current user
-  const { currentUser } = useFrappeAuth();
+  // Determine current user's document role
+  const getCurrentUserDocumentRole = (): 'project-manager' | 'team-leader' | 'team-member' => {
+    if (isProjectManager) return 'project-manager';
+    if (userLeaderTeams.length > 0) return 'team-leader';
+    return 'team-member';
+  };
+  
+  const currentUserRole = getCurrentUserDocumentRole();
+
+  // Helper function to update view and save to localStorage
+  const updateCurrentView = useCallback((newView: ViewType) => {
+    setCurrentView(newView);
+    // Only save 'teams' or 'projects' views to localStorage (main tab selections)
+    if (newView === 'teams' || newView === 'projects') {
+      localStorage.setItem('documents-page-view', newView);
+    }
+  }, []);
+
+  // Update view when user role data is loaded (to handle async data loading)
+  useEffect(() => {
+    const savedView = localStorage.getItem('documents-page-view');
+    if (savedView && (savedView === 'teams' || savedView === 'projects')) {
+      // Validate permissions and update view if needed
+      if (savedView === 'teams' && (isProjectManager || isTeamLeader)) {
+        setCurrentView('teams');
+      } else if (savedView === 'projects') {
+        setCurrentView('projects');
+      } else if (savedView === 'teams' && !isProjectManager && !isTeamLeader) {
+        // User saved 'teams' but no longer has permission, reset to 'projects'
+        updateCurrentView('projects');
+      }
+    } else {
+      // No saved preference - apply default based on role
+      if (isProjectManager || isTeamLeader) {
+        setCurrentView('teams');
+      } else {
+        setCurrentView('projects');
+      }
+    }
+  }, [isProjectManager, isTeamLeader, updateCurrentView]);
+
+  // Use centralized project service for member's projects (like ProjectsPage)
+  const { data: userProjects = []} = useUserProjects();
+
+  const canUploadFiles = useCallback((): boolean => {
+    // All users (project-manager, team-leader, team-member) can upload files
+    return currentUserRole === 'project-manager' || currentUserRole === 'team-leader' || currentUserRole === 'team-member';
+  }, [currentUserRole]);
 
   // Helper function to get status colors and styles
   const getStatusStyles = (status: string) => {
@@ -85,7 +173,6 @@ export const DocumentsPage: React.FC = () => {
     limit: 0,
   });
   
-  console.log('Fetched team members from table:', teamMembersFromTable);
   // Also try the wildcard approach for teams
   const { data: teamsWithMembers } = useFrappeGetDocList<Team>('Team', {
     fields: ['*'], // Get all fields including child tables
@@ -97,12 +184,6 @@ export const DocumentsPage: React.FC = () => {
   const { data: sampleTeamDoc } = useFrappeGetDoc<Team>('Team', firstTeamName, {
     enabled: !!firstTeamName
   });
-
-  // Additional debug logging for API responses
-  React.useEffect(() => {
-    console.log('Teams:', teams);
-    console.log('Team Members:', teamMembersFromTable);
-  }, [teams, teamMembersFromTable]);
 
   // Extract team members from multiple data sources
   const teamMembers = useMemo(() => {
@@ -169,32 +250,11 @@ export const DocumentsPage: React.FC = () => {
     return allMembers;
   }, [teams, teamMembersFromTable, teamsWithMembers, sampleTeamDoc]);
 
-  // Debug logging
-  React.useEffect(() => {
-    console.log('Current User:', currentUser);
-    console.log('Final Extracted Team Members:', teamMembers);
-    
-    if (teamMembers && currentUser) {
-      const userMemberships = teamMembers.filter(member => member.user === currentUser);
-      console.log('User Memberships:', userMemberships);
-      
-      const userTeamNames = userMemberships.map(member => member.parent);
-      console.log('User Team Names:', userTeamNames);
-    }
-  }, [currentUser, teamMembers]);
 
-  // Get teams that current user belongs to
-  const userTeams = useMemo(() => {
-    if (!teamMembers || !currentUser) return [];
-    return teamMembers
-      .filter(member => member.user === currentUser)
-      .map(member => member.parent);
-  }, [teamMembers, currentUser]);
-
-  // Comprehensive function to check if user has access to a team
+  // Comprehensive function to check if user has access to a team with enhanced role checking
   const hasTeamAccess = useCallback((teamName: string): boolean => {
-    // Administrator has access to all teams
-    if (currentUser === 'Administrator') {
+    // Project Manager (Administrator or has Projects Manager role) has access to all teams
+    if (isProjectManager) {
       return true;
     }
     
@@ -203,44 +263,34 @@ export const DocumentsPage: React.FC = () => {
       return false;
     }
     
+    // Check if user is a team leader of this team
+    if (userLeaderTeams.includes(teamName)) {
+      return true;
+    }
+    
     // Check if user is a member of the team
     const isMember = teamMembers?.some(member => 
       member.user === currentUser && member.parent === teamName
     );
     
     return !!isMember;
-  }, [currentUser, teamMembers]);
+  }, [currentUser, teamMembers, isProjectManager, userLeaderTeams]);
 
-  // Get user's role in a specific team
-  const getUserRoleInTeam = useCallback((teamName: string): "Leader" | "Member" | null => {
-    if (!hasTeamAccess(teamName)) return null;
-    
-    // For Administrator, always return as Leader
-    if (currentUser === 'Administrator') return "Leader";
-    
-    // Find user's role in the team
-    const teamMember = teamMembers?.find(member => 
-      member.user === currentUser && member.parent === teamName
-    );
-    
-    return teamMember?.role || null;
-  }, [hasTeamAccess, currentUser, teamMembers]);
-
-  // Filter teams based on user membership with enhanced security
+  // Filter teams based on user role and permissions
   const filteredTeams = useMemo(() => {
     if (!teams || !currentUser) {
       return [];
     }
     
-    // Admin can see all teams
-    if (currentUser === 'Administrator') {
+    // Project Manager can see all teams
+    if (currentUserRole === 'project-manager') {
       return teams;
     }
     
-    // Regular users can only see teams they are members of
+    // Team Leaders and Members can only see teams they have access to
     const accessibleTeams = teams.filter(team => hasTeamAccess(team.name));
     return accessibleTeams;
-  }, [teams, currentUser, hasTeamAccess]);
+  }, [teams, currentUser, hasTeamAccess, currentUserRole]);
 
   const { data: projects } = useFrappeGetDocList<Project>('Project', {
     fields: ['name', 'project_name', 'owner', 'team', 'project_template'],
@@ -248,38 +298,158 @@ export const DocumentsPage: React.FC = () => {
     filters: selectedTeam ? [['team', '=', selectedTeam]] : undefined,
   });
 
-  const { data: phases} = useFrappeGetDocList<Phase>('project_phase', {
-    fields: ['name', 'subject', 'project', 'progress', 'status'],
-    limit: 0,
+  // Fetch project phases list first (similar to ProjectTaskManagement)
+  const { data: phasesList,} = useFrappeGetDocList('project_phase', {
+    fields: ['name', 'subject', 'status', 'priority', 'start_date', 'end_date', 'progress', 'details', 'costing'],
     filters: selectedProject ? [['project', '=', selectedProject]] : undefined,
+    orderBy: { field: 'start_date', order: 'asc' },
+    limit: 0
   });
 
+  // Fetch tasks for the project
   const { data: tasks } = useFrappeGetDocList<Task>('Task', {
-    fields: ['name', 'subject', 'project', 'parent', 'progress', 'status'],
-    limit: 0,
-    filters: undefined, // selectedPhase ? [['parent', '=', selectedPhase]] : undefined,
+    fields: ['name', 'subject', 'project', 'progress', 'status',],
+    filters: selectedProject ? [['project', '=', selectedProject]] : undefined,
+    limit: 0
   });
 
-  const { data: fileAttachments, mutate: mutateFileAttachments } = useFrappeGetDocList<FileAttachment>('File', {
-    fields: ['name', 'file_name', 'file_url', 'file_size', 'is_private', 'attached_to_doctype', 'attached_to_name', 'creation', 'owner', 'modified'],
+  // Fetch subtasks for the project
+  const { data: subTasks } = useFrappeGetDocList<SubTask>('SubTask', {
+    fields: ['name', 'subject', 'task', 'status', 'start_date', 'end_date', 'description', 'assigned_to'],
+    filters: [],
+    limit: 0
+  });
+
+  const { data: fileAttachments} = useFrappeGetDocList<FileAttachment>('File', {
+    fields: ['name', 'file_name', 'file_url', 'file_size',  'is_private', 'attached_to_doctype', 'attached_to_name', 'creation', 'owner', 'modified'],
     limit: 0,
   });
 
-  const { deleteDoc: deleteFileDoc } = useFrappeDeleteDoc();
+  // Fetch individual phase documents to get child table data (similar to ProjectTaskManagement)
+  useEffect(() => {
+    // Clear existing data when selectedProject changes
+    if (!selectedProject) {
+      setPhasesWithTasks([]);
+      return;
+    }
+
+    if (phasesList && phasesList.length > 0) {
+      const fetchPhasesWithTasks = async () => {
+        // Clear old data immediately to prevent showing wrong phases
+        setPhasesWithTasks([]);
+        
+        const results = [];
+        for (const phase of phasesList) {
+          try {
+            // Use fetch to get full document with child tables
+            const response = await fetch(`/api/resource/project_phase/${phase.name}`, {
+              headers: {
+                'Accept': 'application/json',
+                'X-Frappe-CSRF-Token': (window as any).csrf_token || ''
+              },
+              credentials: 'include'
+            });
+            
+            if (response.ok) {
+              const phaseDoc = await response.json();
+              results.push(phaseDoc.data);
+            } else {
+              console.warn('Failed to fetch phase:', phase.name);
+              // Fallback to the basic phase data
+              results.push(phase);
+            }
+          } catch (error) {
+            console.error('Error fetching phase:', phase.name, error);
+            // Fallback to the basic phase data
+            results.push(phase);
+          }
+        }
+        setPhasesWithTasks(results);
+      };
+      
+      fetchPhasesWithTasks();
+    } else {
+      setPhasesWithTasks([]);
+    }
+  }, [selectedProject, phasesList?.length, phasesList?.map(p => p.name).join(',')]);  // Include selectedProject in dependencies
+
+  // Clear phases when selectedProject changes to null
+  useEffect(() => {
+    if (!selectedProject) {
+      setPhasesWithTasks([]);
+      setExpandedStages(new Set());
+      setExpandedTasks(new Set());
+    }
+  }, [selectedProject]);
 
   // Helper functions
   const isProjectWithTemplate = useMemo(() => {
     const currentSelectedProject = projects?.find(p => p.name === selectedProject);
-    return currentSelectedProject?.project_template ? true : false;
+    const hasTemplate = currentSelectedProject?.project_template ? true : false;
+     return hasTemplate;
   }, [projects, selectedProject]);
 
   // Get phase files for non-template projects
-  const getPhaseFiles = (phase: Phase) => {
+  const getPhaseFiles = (phase: any) => {
     if (!fileAttachments) return [];
     return fileAttachments.filter(file => 
       (file.attached_to_doctype === 'project_phase' || file.attached_to_doctype === 'Project Phase') && 
       file.attached_to_name === phase.name
     );
+  };
+
+  // Get tasks for a specific phase using phase.tasks (similar to ProjectTaskManagement)
+  const getPhaseTasks = (phase: any) => { 
+    if (!phase.tasks || !tasks) {
+      return [];
+    }
+    // Get task names from phase.tasks
+    const phaseTaskNames = phase.tasks.map((phaseTask: any) => phaseTask.task).filter(Boolean); 
+    // Filter tasks based on task names in phase.tasks
+    const filteredTasks = tasks.filter(task => phaseTaskNames.includes(task.name));    
+    return filteredTasks;
+  };
+
+  // Get task files
+  const getTaskFiles = (task: Task) => {
+    if (!fileAttachments) return [];
+    return fileAttachments.filter(file => 
+      file.attached_to_doctype === 'Task' && 
+      file.attached_to_name === task.name
+    );
+  };
+
+  // Get task files filtered by owner for team members
+  const getTaskFilesForUser = (task: Task) => {
+    const allTaskFiles = getTaskFiles(task);
+    if (currentUserRole === 'team-member' && currentUser) {
+      return allTaskFiles.filter(file => file.owner === currentUser);
+    }
+    return allTaskFiles;
+  };
+
+  // Get subtasks for a task
+  const getTaskSubTasks = (task: Task) => {
+    if (!subTasks) return [];
+    return subTasks.filter(subTask => subTask.task === task.name);
+  };
+
+  // Get subtask files
+  const getSubTaskFiles = (subTask: SubTask) => {
+    if (!fileAttachments) return [];
+    return fileAttachments.filter(file => 
+      file.attached_to_doctype === 'SubTask' && 
+      file.attached_to_name === subTask.name
+    );
+  };
+
+  // Get subtask files filtered by owner for team members
+  const getSubTaskFilesForUser = (subTask: SubTask) => {
+    const allSubTaskFiles = getSubTaskFiles(subTask);
+    if (currentUserRole === 'team-member' && currentUser) {
+      return allSubTaskFiles.filter(file => file.owner === currentUser);
+    }
+    return allSubTaskFiles;
   };
 
   // Navigation functions with enhanced security
@@ -290,8 +460,15 @@ export const DocumentsPage: React.FC = () => {
       return;
     }
     
+    // Clear project-related data when switching teams
+    setSelectedProject(null);
+    setSelectedTask(null);
+    setPhasesWithTasks([]);
+    setExpandedStages(new Set());
+    setExpandedTasks(new Set());
+    
     setSelectedTeam(teamName);
-    setCurrentView('projects');
+    updateCurrentView('projects');
     setSearchTerm(''); // Clear search term when navigating
     setBreadcrumbs([
       { id: teamName, name: teamDisplayName, type: 'team' }
@@ -299,25 +476,50 @@ export const DocumentsPage: React.FC = () => {
   };
 
   const navigateToProjectDetail = (projectName: string, projectDisplayName: string) => {
-    // Additional check: verify project belongs to accessible team
-    const project = projects?.find(p => p.name === projectName);
-    
-    // Check if project exists
-    if (!project) {
-      alert('Dự án không tồn tại hoặc đã bị xóa.');
-      return;
+    // For team members, check if they have access via userProjects (project_user table)
+    if (currentUserRole === 'team-member') {
+      const hasProjectAccess = userProjects?.some(p => p.name === projectName);
+      if (!hasProjectAccess) {
+        alert('Bạn không có quyền truy cập dự án này. Chỉ các thành viên được phân công vào dự án mới có thể xem tài liệu.');
+        return;
+      }
+    } else {
+      // For project managers and team leaders, use the old team-based logic
+      const project = projects?.find(p => p.name === projectName);
+      
+      // Check if project exists
+      if (!project) {
+        alert('Dự án không tồn tại hoặc đã bị xóa.');
+        return;
+      }
+      
+      // Check if user has access to the project's team
+      if (project.team && !hasTeamAccess(project.team)) {
+        alert('Bạn không có quyền truy cập dự án này. Chỉ các thành viên của team có thể xem tài liệu dự án.');
+        return;
+      }
     }
     
-    // Check if user has access to the project's team
-    if (project.team && !hasTeamAccess(project.team)) {
-      alert('Bạn không có quyền truy cập dự án này. Chỉ các thành viên của team có thể xem tài liệu dự án.');
-      return;
-    }
+    // Clear previous project data when switching projects
+    setSelectedTask(null);
+    setPhasesWithTasks([]);
+    setExpandedStages(new Set());
+    setExpandedTasks(new Set());
     
     setSelectedProject(projectName);
     setCurrentView('project-detail');
     setSearchTerm(''); // Clear search term when navigating
     setBreadcrumbs(prev => [...prev, { id: projectName, name: projectDisplayName, type: 'project' }]);
+  };
+
+  const toggleTaskExpansion = (taskKey: string) => {
+    const newExpanded = new Set(expandedTasks);
+    if (newExpanded.has(taskKey)) {
+      newExpanded.delete(taskKey);
+    } else {
+      newExpanded.add(taskKey);
+    }
+    setExpandedTasks(newExpanded);
   };
 
   const goBack = () => {
@@ -329,73 +531,37 @@ export const DocumentsPage: React.FC = () => {
     setSearchTerm(''); // Clear search term when going back
     
     if (newBreadcrumbs.length === 0) {
-      setCurrentView('teams');
+      // For team members, go back to projects view instead of teams view
+      const targetView = currentUserRole === 'team-member' ? 'projects' : 'teams';
+      updateCurrentView(targetView);
       setSelectedTeam(null);
       setSelectedProject(null);
+      setSelectedTask(null);
+      setPhasesWithTasks([]);
+      setExpandedStages(new Set());
+      setExpandedTasks(new Set());
     } else if (newBreadcrumbs.length === 1) {
-      setCurrentView('projects');
+      updateCurrentView('projects');
       setSelectedProject(null);
+      setSelectedTask(null);
+      setPhasesWithTasks([]);
+      setExpandedStages(new Set());
+      setExpandedTasks(new Set());
+    } else if (newBreadcrumbs.length === 2) {
+      setCurrentView('project-detail');
+      setSelectedTask(null);
     }
-  };
-
-  // File helper functions
-  const getFileIcon = (file: FileAttachment) => {
-    const extension = file.file_name?.split('.').pop()?.toLowerCase();
-    
-    // Kiểm tra nếu là link
-    if (isLinkAttachment(file)) {
-      return <ExternalLink className="h-5 w-5 text-blue-500" />;
-    }
-
-    // Kiểm tra nếu là file ảnh
-    const imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'];
-    if (extension && imageExtensions.includes(extension)) {
-      return <Image className="h-5 w-5 text-purple-500" />;
-    }
-
-    // Các loại file khác
-    switch (extension) {
-      case 'pdf':
-        return <FileText className="h-5 w-5 text-red-500" />;
-      case 'doc':
-      case 'docx':
-        return <FileText className="h-5 w-5 text-blue-600" />;
-      case 'xls':
-      case 'xlsx':
-        return <FileText className="h-5 w-5 text-green-600" />;
-      case 'ppt':
-      case 'pptx':
-        return <FileText className="h-5 w-5 text-orange-600" />;
-      case 'txt':
-        return <FileText className="h-5 w-5 text-gray-600" />;
-      case 'zip':
-      case 'rar':
-      case '7z':
-        return <FileText className="h-5 w-5 text-yellow-600" />;
-      default:
-        return <FileText className="h-5 w-5 text-gray-500" />;
-    }
-  };
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
-
-  const isLinkAttachment = (file: FileAttachment) => {
-    // Link sẽ có URL bắt đầu bằng http:// hoặc https://
-    return file.file_url && (
-      file.file_url.startsWith('http://') || 
-      file.file_url.startsWith('https://') ||
-      file.file_url.startsWith('www.')
-    );
   };
 
   // Document management functions
   const updateDocumentStatus = (docId: string, status: string) => {
+    // Only prevent team members from approving documents, but allow other status changes
+    if (currentUserRole === 'team-member' && status === 'approved') {
+      console.warn('Team members cannot approve documents');
+      alert('Bạn không có quyền duyệt tài liệu. Chỉ Project Manager và Team Leader mới có thể duyệt.');
+      return;
+    }
+    
     setDocumentStatuses(prev => ({
       ...prev,
       [docId]: status
@@ -404,54 +570,7 @@ export const DocumentsPage: React.FC = () => {
 
   const deleteDocument = (docId: string) => {
     // Implement delete logic
-    console.log('Delete document:', docId);
   };
-
-  const handleDeleteFile = async (file: FileAttachment) => {
-    try {
-      await deleteFileDoc('File', file.name);
-      // Refresh only the file attachments data instead of reloading the page
-      await mutateFileAttachments();
-    } catch (error) {
-      console.error('Error deleting file:', error);
-      alert('Có lỗi xảy ra khi xóa file. Vui lòng thử lại.');
-    }
-  };
-
-  // Statistics calculations with enhanced security
-  const teamFileStats = useMemo(() => {
-    if (!filteredTeams || !fileAttachments) return {};
-    
-    const stats: Record<string, number> = {};
-    filteredTeams.forEach(team => {
-      // Only count projects from teams the user has access to
-      const teamProjects = projects?.filter(p => {
-        // Check if project belongs to this team
-        if (p.team !== team.name) return false;
-        // Check if user has access to this team
-        if (!hasTeamAccess(team.name)) return false;
-        return true;
-      }) || [];
-      
-      let totalFiles = 0;
-      
-      teamProjects.forEach(project => {
-        if (project.project_template) {
-          totalFiles += 45; // Add mock document count for template projects
-        } else {
-          // Non-template project - count real files
-          const projectFiles = fileAttachments.filter(file => 
-            file.attached_to_doctype === 'Project' && file.attached_to_name === project.name
-          );
-          totalFiles += projectFiles.length;
-        }
-      });
-      
-      stats[team.name] = totalFiles;
-    });
-    
-    return stats;
-  }, [filteredTeams, projects, fileAttachments, hasTeamAccess]);
 
   // Get phase document stats for template projects
   const getPhaseDocumentStats = (phase: Phase) => {
@@ -520,28 +639,81 @@ export const DocumentsPage: React.FC = () => {
       <div>
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Quản lý Tài liệu</h1>
-          <p className="text-gray-600 mt-2">
-            Quản lý và theo dõi tài liệu theo team và dự án. 
-            <span className="text-blue-600 font-medium"> Chỉ các thành viên của team mới có thể truy cập tài liệu.</span>
-          </p>
           {currentUser && currentUser !== 'Guest' && (
             <div className="mt-2 text-sm text-gray-500">
               Đăng nhập với tài khoản: <span className="font-medium text-gray-700">{currentUser}</span>
-              {currentUser === 'Administrator' && (
-                <span className="ml-2 inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                  Quản trị viên - Có thể xem tất cả team
-                </span>
-              )}
+              <span className={`ml-2 inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                currentUserRole === 'project-manager' 
+                  ? 'bg-red-100 text-red-800' 
+                  : currentUserRole === 'team-leader'
+                  ? 'bg-green-100 text-green-800' 
+                  : 'bg-blue-100 text-blue-800'
+              }`}>
+                {currentUserRole === 'project-manager' ? 'Project Manager' : 
+                 currentUserRole === 'team-leader' ? 'Team Leader' : 
+                 'Team Member'}
+              </span>
             </div>
           )}
         </div>
+        
+        {/* Tab Navigation - only show when no breadcrumbs (i.e., at top level) */}
+        {breadcrumbs.length === 0 && (
+          <div className="mt-4 border-b border-gray-200">
+            <nav className="-mb-px flex space-x-8">
+              {/* Teams tab - only for project managers and team leaders */}
+              {(currentUserRole === 'project-manager' || currentUserRole === 'team-leader') && (
+                <button
+                  onClick={() => {
+                    updateCurrentView('teams');
+                    setBreadcrumbs([]);
+                    setSelectedTeam(null);
+                    setSelectedProject(null);
+                    setSearchTerm('');
+                  }}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                    currentView === 'teams'
+                      ? 'border-blue-500 text-blue-600'
+                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  <Users className="h-4 w-4 inline mr-2" />
+                  Teams
+                </button>
+              )}
+              
+              {/* Projects tab - available for all users */}
+              <button
+                onClick={() => {
+                  updateCurrentView('projects');
+                  setBreadcrumbs([]);
+                  setSelectedTeam(null);
+                  setSelectedProject(null);
+                  setSearchTerm('');
+                }}
+                className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                  currentView === 'projects'
+                    ? 'border-blue-500 text-blue-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                <FolderOpen className="h-4 w-4 inline mr-2" />
+                Projects
+              </button>
+            </nav>
+          </div>
+        )}
       </div>
 
       {/* Breadcrumb Navigation */}
       {breadcrumbs.length > 0 && (
         <NavigationBreadcrumb
           items={[
-            { label: 'Teams', onClick: () => { setCurrentView('teams'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } },
+            // Only show Teams navigation for project managers and team leaders
+            ...(currentUserRole !== 'team-member' 
+              ? [{ label: 'Teams', onClick: () => { updateCurrentView('teams'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } }]
+              : [{ label: 'Projects', onClick: () => { updateCurrentView('projects'); setBreadcrumbs([]); setSelectedTeam(null); setSelectedProject(null); setSearchTerm(''); } }]
+            ),
             ...breadcrumbs.map(item => ({ label: item.name }))
           ]}
           onBack={goBack}
@@ -559,13 +731,13 @@ export const DocumentsPage: React.FC = () => {
             currentView === 'project-detail' ? 'Tìm kiếm giai đoạn...' :
             'Tìm kiếm...'
           }
-          showUploadButton={currentView === 'project-detail'}
+          showUploadButton={currentView === 'project-detail' && canUploadFiles()}
           onUpload={() => {/* Implement upload logic */}}
         />
       </div>
 
       {/* Summary Statistics */}
-      {currentView === 'teams' && (
+      {currentView === 'teams' && currentUserRole !== 'team-member' && (
         <SummaryStatistics
           filters={[]}
         />
@@ -573,8 +745,8 @@ export const DocumentsPage: React.FC = () => {
 
       {/* Main Content */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-        {/* Teams View */}
-        {currentView === 'teams' && (
+        {/* Teams View - Only for project managers and team leaders */}
+        {currentView === 'teams' && currentUserRole !== 'team-member' && (
           <div className="p-6">
             <h2 className="text-xl font-semibold text-gray-900 mb-6">Danh sách Team</h2>
             
@@ -584,9 +756,7 @@ export const DocumentsPage: React.FC = () => {
                   .filter(team => 
                     !searchTerm || (team.team || team.name).toLowerCase().includes(searchTerm.toLowerCase())
                   )
-                  .map((team) => {
-                    const userRole = getUserRoleInTeam(team.name);
-                    
+                  .map((team) => {                   
                     return (
                       <div 
                         key={team.name}
@@ -597,15 +767,6 @@ export const DocumentsPage: React.FC = () => {
                           <div className="flex-1">
                             <h3 className="text-base font-semibold text-gray-900 mb-1">{team.team || team.name}</h3>
                             <div className="flex items-center gap-2 mb-2">
-                              {userRole && (
-                                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                                  userRole === 'Leader' 
-                                    ? 'bg-green-100 text-green-800' 
-                                    : 'bg-blue-100 text-blue-800'
-                                }`}>
-                                  {userRole === 'Leader' ? 'Trưởng nhóm' : 'Thành viên'}
-                                </span>
-                              )}
                               {team.department && (
                                 <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
                                   {team.department}
@@ -653,54 +814,103 @@ export const DocumentsPage: React.FC = () => {
         {currentView === 'projects' && (
           <div className="p-6">
             <h2 className="text-xl font-semibold text-gray-900 mb-6">
-              Dự án của team {breadcrumbs[0]?.name}
+              {currentUserRole === 'team-member' 
+                ? 'Dự án được phân công'
+                : `Dự án của team ${breadcrumbs[0]?.name}`
+              }
             </h2>
             
-            {projects && projects.length > 0 ? (
-              <div className="space-y-2">
-                {projects
-                  .filter(project => project.team === selectedTeam) // Only show projects from selected team
-                  .filter(project => 
-                    !searchTerm || project.project_name.toLowerCase().includes(searchTerm.toLowerCase())
-                  )
-                  .map((project) => (
-                    <div 
-                      key={project.name}
-                      onClick={() => navigateToProjectDetail(project.name, project.project_name)}
-                      className="border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-gray-50 transition-colors duration-200"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4">
-                          <FolderOpen className="h-5 w-5 text-green-600" />
-                          <div>
-                            <h3 className="text-lg font-semibold text-gray-900">{project.project_name}</h3>
-                            <div className="flex items-center gap-4 text-sm text-gray-600">
-                              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                {project.project_template ? 'SCP' : 'Công việc'}
-                              </span>
-                              <div className="flex items-center gap-1">
-                                <User className="h-4 w-4" />
-                                <span>{project.owner}</span>
+            {/* Show different project lists based on user role */}
+            {currentUserRole === 'team-member' ? (
+              // For members: show their assigned projects from userProjects
+              userProjects && userProjects.length > 0 ? (
+                <div className="space-y-2">
+                  {userProjects
+                    .filter(project => 
+                      !searchTerm || project.project_name.toLowerCase().includes(searchTerm.toLowerCase())
+                    )
+                    .map((project) => (
+                      <div 
+                        key={project.name}
+                        onClick={() => navigateToProjectDetail(project.name, project.project_name)}
+                        className="border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-gray-50 transition-colors duration-200"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4">
+                            <FolderOpen className="h-5 w-5 text-green-600" />
+                            <div>
+                              <h3 className="text-lg font-semibold text-gray-900">{project.project_name}</h3>
+                              <div className="flex items-center gap-4 text-sm text-gray-600">
+                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                  {project.project_template ? 'SCP' : 'Công việc'}
+                                </span>
+                                <span>Team: {project.team || 'N/A'}</span>
+                                <div className="flex items-center gap-1">
+                                  <User className="h-4 w-4" />
+                                  <span>{project.owner}</span>
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                        <div className="text-gray-400">
-                          <ChevronDown className="h-5 w-5" />
+                          <ChevronDown className="h-5 w-5 text-gray-400" />
                         </div>
                       </div>
-                    </div>
-                  ))}
-              </div>
+                    ))
+                  }
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <FolderOpen className="h-12 w-12 text-gray-300 mx-auto mb-4" />
+                  <p className="text-gray-500">Bạn chưa được phân công vào dự án nào</p>
+                </div>
+              )
             ) : (
-              <div className="text-center py-12">
-                <FolderOpen className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">Không có dự án nào</h3>
-                <p className="text-gray-500">
-                  Team này chưa có dự án nào hoặc bạn không có quyền xem các dự án hiện có.
-                  <br />Chỉ các thành viên của team mới có thể xem tài liệu dự án.
-                </p>
-              </div>
+              // For project managers and team leaders: show team projects
+              projects && projects.length > 0 ? (
+                <div className="space-y-2">
+                  {projects
+                    .filter(project => project.team === selectedTeam) // Only show projects from selected team
+                    .filter(project => 
+                      !searchTerm || project.project_name.toLowerCase().includes(searchTerm.toLowerCase())
+                    )
+                    .map((project) => (
+                      <div 
+                        key={project.name}
+                        onClick={() => navigateToProjectDetail(project.name, project.project_name)}
+                        className="border border-gray-200 rounded-lg p-4 cursor-pointer hover:bg-gray-50 transition-colors duration-200"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4">
+                            <FolderOpen className="h-5 w-5 text-green-600" />
+                            <div>
+                              <h3 className="text-lg font-semibold text-gray-900">{project.project_name}</h3>
+                              <div className="flex items-center gap-4 text-sm text-gray-600">
+                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                  {project.project_template ? 'SCP' : 'Công việc'}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <User className="h-4 w-4" />
+                                  <span>{project.owner}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronDown className="h-5 w-5 text-gray-400" />
+                        </div>
+                      </div>
+                    ))
+                  }
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <FolderOpen className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                  <h3 className="text-lg font-medium text-gray-900 mb-2">Không có dự án nào</h3>
+                  <p className="text-gray-500">
+                    Team này chưa có dự án nào hoặc bạn không có quyền xem các dự án hiện có.
+                    <br />Chỉ các thành viên của team mới có thể xem tài liệu dự án.
+                  </p>
+                </div>
+              )
             )}
           </div>
         )}
@@ -709,8 +919,20 @@ export const DocumentsPage: React.FC = () => {
         {currentView === 'project-detail' && (
           <div className="p-6">
             {(() => {
-              // Check if user has access to this project
-              const currentProject = projects?.find(p => p.name === selectedProject);
+              // Check if user has access to this project based on role
+              let currentProject;
+              let hasAccess = false;
+              
+              if (currentUserRole === 'team-member') {
+                // For team members, check userProjects (from project_user table)
+                currentProject = userProjects?.find(p => p.name === selectedProject);
+                hasAccess = !!currentProject;
+              } else {
+                // For project managers and team leaders, use the old team-based logic
+                currentProject = projects?.find(p => p.name === selectedProject);
+                hasAccess = !!(currentProject && (!currentProject.team || hasTeamAccess(currentProject.team)));
+              }
+              
               if (!currentProject) {
                 return (
                   <div className="text-center py-12">
@@ -720,12 +942,17 @@ export const DocumentsPage: React.FC = () => {
                 );
               }
               
-              // Enhanced security check - verify team access
-              if (currentProject.team && !hasTeamAccess(currentProject.team)) {
+              // Check access permission
+              if (!hasAccess) {
                 return (
                   <div className="text-center py-12">
                     <h3 className="text-lg font-medium text-gray-900 mb-2">Không có quyền truy cập</h3>
-                    <p className="text-gray-500">Bạn không có quyền xem tài liệu của dự án này. Chỉ các thành viên của team mới có thể truy cập.</p>
+                    <p className="text-gray-500">
+                      {currentUserRole === 'team-member' 
+                        ? 'Bạn không có quyền xem tài liệu của dự án này. Chỉ các thành viên được phân công vào dự án mới có thể truy cập.'
+                        : 'Bạn không có quyền xem tài liệu của dự án này. Chỉ các thành viên của team mới có thể truy cập.'
+                      }
+                    </p>
                   </div>
                 );
               }
@@ -736,19 +963,23 @@ export const DocumentsPage: React.FC = () => {
                     Tài liệu dự án: {breadcrumbs[1]?.name}
                   </h2>
 
-                  {phases && phases.length > 0 ? (
+                  {(phasesWithTasks || phasesList || []).length > 0 ? (
                     <div className="space-y-4">
-                      {phases
-                        .filter(phase =>
-                          !searchTerm || phase.subject?.toLowerCase().includes(searchTerm.toLowerCase())
-                        )
-                        .map((phase, index) => {
+                      {(phasesWithTasks || phasesList || [])
+                        .filter((phase: any) => {
+                          // Verify phase belongs to current project
+                          if (phase.project && phase.project !== selectedProject) {
+                            console.warn(`Phase ${phase.name} belongs to project ${phase.project}, but current project is ${selectedProject}`);
+                            return false;
+                          }
+                          // Search filter
+                          return !searchTerm || phase.subject?.toLowerCase().includes(searchTerm.toLowerCase());
+                        })
+                        .map((phase: any, index: number) => {
                     const colorScheme = colorSchemes[index % colorSchemes.length];
                     const phaseKey = `${phase.name}-${index}`;
                     // const { totalFiles, completedFiles } = getPhaseDocumentStats(phase);
                     getPhaseDocumentStats(phase); // Just call to avoid unused variable warning
-                    const phaseFiles = getPhaseFiles(phase);
-
                     return (
                       <div key={phase.name} className="border border-gray-200 rounded-lg overflow-hidden">
                         <button
@@ -789,25 +1020,330 @@ export const DocumentsPage: React.FC = () => {
                             {/* Conditional rendering based on project template */}
                             {isProjectWithTemplate ? (
                               // Template project - show full table with mock documents
-                              <TemplateProjectTable
-                                phaseDocuments={phaseDocuments}
-                                searchTerm={searchTerm}
-                                documentStatuses={documentStatuses}
-                                colorScheme={colorScheme}
-                                getStatusStyles={getStatusStyles}
-                                updateDocumentStatus={updateDocumentStatus}
-                                deleteDocument={deleteDocument}
-                              />
+                              <div className="space-y-4">
+                                <TemplateProjectTable
+                                  phaseDocuments={phaseDocuments}
+                                  searchTerm={searchTerm}
+                                  documentStatuses={documentStatuses}
+                                  colorScheme={colorScheme}
+                                  getStatusStyles={getStatusStyles}
+                                  updateDocumentStatus={updateDocumentStatus}
+                                  deleteDocument={deleteDocument}
+                                />
+                                
+                                {/* Tasks section for template projects */}
+                                {(() => {
+                                  const tasks = getPhaseTasks(phase);
+                                  const tasksWithFiles = tasks.filter((task: any) => {
+                                    const taskFiles = getTaskFilesForUser(task);
+                                    return taskFiles.length > 0;
+                                  });
+                                  
+                                  // Don't render the section if no tasks with files
+                                  if (tasksWithFiles.length === 0) {
+                                    return null;
+                                  }
+                                  
+                                  return (
+                                    <div className="border-t border-gray-200 pt-4">
+                                      <h4 className="text-md font-semibold text-gray-900 mb-3 px-4 flex items-center gap-2">
+                                        <CheckSquare className="h-4 w-4" />
+                                        Tasks ({tasksWithFiles.length})
+                                      </h4>
+                                      {tasksWithFiles.length > 0 ? (
+                                        <div className="space-y-2">
+                                          {tasksWithFiles.map((task: any) => {
+                                            const taskKey = `${task.name}-template`;
+                                            return (
+                                              <div key={task.name} className="border border-gray-200 rounded-lg overflow-hidden">
+                                                <button
+                                                  onClick={() => toggleTaskExpansion(taskKey)}
+                                                  className="w-full text-left p-3 bg-gray-50 hover:bg-gray-100 transition-colors flex items-center justify-between"
+                                                >
+                                                  <div className="flex-1">
+                                                    <h5 className="font-medium text-gray-900">{task.subject || task.name}</h5>
+                                                    {task.description && (
+                                                      <p className="text-sm text-gray-600 mt-1 line-clamp-2">{task.description}</p>
+                                                    )}
+                                                  </div>
+                                                  <div className="flex items-center gap-2 ml-4">
+                                                    {(() => {
+                                                      const taskFiles = getTaskFilesForUser(task);
+                                                      if (taskFiles.length > 0) {
+                                                        return (
+                                                          <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                                                            {taskFiles.length} Documents
+                                                          </span>
+                                                        );
+                                                      }
+                                                      return null;
+                                                    })()}
+                                                    {expandedTasks.has(taskKey) ? (
+                                                      <ChevronUp className="h-4 w-4 text-gray-400" />
+                                                    ) : (
+                                                      <ChevronDown className="h-4 w-4 text-gray-400" />
+                                                    )}
+                                                  </div>
+                                                </button>
+                                                
+                                                {expandedTasks.has(taskKey) && (
+                                                  <div className="border-t border-gray-200 p-4 space-y-4">
+                                                    {/* Task Documents */}
+                                                    <FileAttachments
+                                                      doctype="Task"
+                                                      docname={task.name}
+                                                      title="Task Documents"
+                                                      allowUpload={canUploadFiles()}
+                                                      allowDelete={true}
+                                                      filterByOwner={currentUserRole === 'team-member'}
+                                                      className="border-0 p-0 bg-transparent"
+                                                    />
+                                                    
+                                                    {/* SubTasks Section */}
+                                                    {(() => {
+                                                      const taskSubTasks = getTaskSubTasks(task);
+                                                      const subTasksWithFiles = taskSubTasks.filter((subTask) => {
+                                                        const subTaskFiles = getSubTaskFilesForUser(subTask);
+                                                        return subTaskFiles.length > 0;
+                                                      });
+                                                      
+                                                      if (subTasksWithFiles.length === 0) {
+                                                        return null; // Don't show SubTask section if no subtasks with files
+                                                      }
+                                                      
+                                                      return (
+                                                        <div className="border-t border-gray-200 pt-4">
+                                                          <h5 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                                                            <CheckSquare className="h-3 w-3" />
+                                                            SubTasks ({subTasksWithFiles.length})
+                                                          </h5>
+                                                          <div className="space-y-2">
+                                                            {subTasksWithFiles.map((subTask) => {
+                                                              const subTaskKey = `${subTask.name}-subtask`;
+                                                              const subTaskFiles = getSubTaskFilesForUser(subTask);
+                                                              
+                                                              return (
+                                                                <div key={subTask.name} className="border border-gray-200 rounded-lg overflow-hidden">
+                                                                  <button
+                                                                    onClick={() => toggleTaskExpansion(subTaskKey)}
+                                                                    className="w-full text-left p-3 bg-gray-50 hover:bg-gray-100 transition-colors flex items-center justify-between"
+                                                                  >
+                                                                    <div className="flex-1">
+                                                                      <h6 className="font-medium text-gray-900 text-sm">{subTask.subject || subTask.name}</h6>
+                                                                      {subTask.description && (
+                                                                        <p className="text-xs text-gray-600 mt-1 line-clamp-2">{subTask.description}</p>
+                                                                      )}
+        
+                                                                    </div>
+                                                                    <div className="flex items-center gap-2 ml-4">
+                                                                      {subTaskFiles.length > 0 ? (
+                                                                        <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                                                                          {subTaskFiles.length} Documents
+                                                                        </span>
+                                                                      ) : null}
+                                                                      {expandedTasks.has(subTaskKey) ? (
+                                                                        <ChevronUp className="h-3 w-3 text-gray-400" />
+                                                                      ) : (
+                                                                        <ChevronDown className="h-3 w-3 text-gray-400" />
+                                                                      )}
+                                                                    </div>
+                                                                  </button>
+                                                                  
+                                                                  {expandedTasks.has(subTaskKey) && (
+                                                                    <div className="border-t border-gray-200 p-3">
+                                                                      <FileAttachments
+                                                                        doctype="SubTask"
+                                                                        docname={subTask.name}
+                                                                        title="SubTask Documents"
+                                                                        allowUpload={canUploadFiles()}
+                                                                        allowDelete={true}
+                                                                        filterByOwner={currentUserRole === 'team-member'}
+                                                                        className="border-0 p-0 bg-transparent"
+                                                                      />
+                                                                    </div>
+                                                                  )}
+                                                                </div>
+                                                              );
+                                                            })}
+                                                          </div>
+                                                        </div>
+                                                      );
+                                                    })()}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      ) : (
+                                        <div className="text-sm text-gray-500 italic">
+                                          Không có tasks cho phase này
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+                              </div>
                             ) : (
-                              // Non-template project - use FileAttachments component
-                              <FileAttachments
-                                doctype="project_phase"
-                                docname={phase.name}
-                                title={`Phase Files`}
-                                allowUpload={true}
-                                allowDelete={true}
-                                className="border-0 p-0 bg-transparent"
-                              />
+                              // Non-template project - use PhaseDocuments component
+                              <div className="space-y-4">
+                                <PhaseDocuments
+                                  phaseId={phase.name}
+                                  className="border-0 p-0 bg-transparent"
+                                />
+                                
+                                {/* Tasks section */}
+                                {(() => {
+                                  const tasks = getPhaseTasks(phase);
+                                  const tasksWithFiles = tasks.filter((task: any) => {
+                                    const taskFiles = getTaskFilesForUser(task);
+                                    return taskFiles.length > 0;
+                                  });
+                                  
+                                  // Don't render the section if no tasks with files
+                                  if (tasksWithFiles.length === 0) {
+                                    return null;
+                                  }
+                                  
+                                  return (
+                                    <div className="border-t border-gray-200 pt-4">
+                                      <h4 className="text-md font-semibold text-gray-900 mb-3 px-4 flex items-center gap-2">
+                                        <CheckSquare className="h-4 w-4" />
+                                        Tasks ({tasksWithFiles.length})
+                                      </h4>
+                                      {tasksWithFiles.length > 0 ? (
+                                        <div className="space-y-2">
+                                          {tasksWithFiles.map((task: any) => {
+                                            const taskKey = `${task.name}-nontemplate`;
+                                            return (
+                                              <div key={task.name} className="border border-gray-200 rounded-lg overflow-hidden">
+                                                <button
+                                                  onClick={() => toggleTaskExpansion(taskKey)}
+                                                  className="w-full text-left p-3 bg-gray-50 hover:bg-gray-100 transition-colors flex items-center justify-between"
+                                                >
+                                                  <div className="flex-1">
+                                                    <h5 className="font-medium text-gray-900">{task.subject || task.name}</h5>
+                                                    {task.description && (
+                                                      <p className="text-sm text-gray-600 mt-1 line-clamp-2">{task.description}</p>
+                                                    )}
+                                                  </div>
+                                                  <div className="flex items-center gap-2 ml-4">
+                                                    {(() => {
+                                                      const taskFiles = getTaskFilesForUser(task);
+                                                      if (taskFiles.length > 0) {
+                                                        return (
+                                                          <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                                                            {taskFiles.length} Documents
+                                                          </span>
+                                                        );
+                                                      }
+                                                      return null;
+                                                    })()}
+                                                    {expandedTasks.has(taskKey) ? (
+                                                      <ChevronUp className="h-4 w-4 text-gray-400" />
+                                                    ) : (
+                                                      <ChevronDown className="h-4 w-4 text-gray-400" />
+                                                    )}
+                                                  </div>
+                                                </button>
+                                                
+                                                {expandedTasks.has(taskKey) && (
+                                                  <div className="border-t border-gray-200 p-4 space-y-4">
+                                                    {/* Task Documents */}
+                                                    <FileAttachments
+                                                      doctype="Task"
+                                                      docname={task.name}
+                                                      title="Task Documents"
+                                                      allowUpload={canUploadFiles()}
+                                                      allowDelete={true}
+                                                      filterByOwner={currentUserRole === 'team-member'}
+                                                      className="border-0 p-0 bg-transparent"
+                                                    />
+                                                    
+                                                    {/* SubTasks Section */}
+                                                    {(() => {
+                                                      const taskSubTasks = getTaskSubTasks(task);
+                                                      const subTasksWithFiles = taskSubTasks.filter((subTask) => {
+                                                        const subTaskFiles = getSubTaskFilesForUser(subTask);
+                                                        return subTaskFiles.length > 0;
+                                                      });
+                                                      
+                                                      if (subTasksWithFiles.length === 0) {
+                                                        return null; // Don't show SubTask section if no subtasks with files
+                                                      }
+                                                      
+                                                      return (
+                                                        <div className="border-t border-gray-200 pt-4">
+                                                          <h5 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                                                            <CheckSquare className="h-3 w-3" />
+                                                            SubTasks ({subTasksWithFiles.length})
+                                                          </h5>
+                                                          <div className="space-y-2">
+                                                            {subTasksWithFiles.map((subTask) => {
+                                                              const subTaskKey = `${subTask.name}-subtask`;
+                                                              const subTaskFiles = getSubTaskFilesForUser(subTask);
+                                                              
+                                                              return (
+                                                                <div key={subTask.name} className="border border-gray-200 rounded-lg overflow-hidden">
+                                                                  <button
+                                                                    onClick={() => toggleTaskExpansion(subTaskKey)}
+                                                                    className="w-full text-left p-3 bg-gray-50 hover:bg-gray-100 transition-colors flex items-center justify-between"
+                                                                  >
+                                                                    <div className="flex-1">
+                                                                      <h6 className="font-medium text-gray-900 text-sm">{subTask.subject || subTask.name}</h6>
+                                                                      {subTask.description && (
+                                                                        <p className="text-xs text-gray-600 mt-1 line-clamp-2">{subTask.description}</p>
+                                                                      )}
+                                                                    </div>
+                                                                    <div className="flex items-center gap-2 ml-4">
+                                                                      {subTaskFiles.length > 0 ? (
+                                                                        <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                                                                          {subTaskFiles.length} Documents
+                                                                        </span>
+                                                                      ) : null}
+                                                                      {expandedTasks.has(subTaskKey) ? (
+                                                                        <ChevronUp className="h-3 w-3 text-gray-400" />
+                                                                      ) : (
+                                                                        <ChevronDown className="h-3 w-3 text-gray-400" />
+                                                                      )}
+                                                                    </div>
+                                                                  </button>
+                                                                  
+                                                                  {expandedTasks.has(subTaskKey) && (
+                                                                    <div className="border-t border-gray-200 p-3">
+                                                                      <FileAttachments
+                                                                        doctype="SubTask"
+                                                                        docname={subTask.name}
+                                                                        title="SubTask Documents"
+                                                                        allowUpload={canUploadFiles()}
+                                                                        allowDelete={true}
+                                                                        filterByOwner={currentUserRole === 'team-member'}
+                                                                        className="border-0 p-0 bg-transparent"
+                                                                      />
+                                                                    </div>
+                                                                  )}
+                                                                </div>
+                                                              );
+                                                            })}
+                                                          </div>
+                                                        </div>
+                                                      );
+                                                    })()}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      ) : (
+                                        <div className="text-sm text-gray-500 italic">
+                                          Không có tasks cho phase này
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+                              </div>
                             )}
                           </div>
                         )}

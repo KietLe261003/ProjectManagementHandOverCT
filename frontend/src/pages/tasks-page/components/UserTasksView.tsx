@@ -1,5 +1,5 @@
 import { getPriorityColor, getStatusColor } from "@/utils/color";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { KanbanCard } from "./KanbanCard";
 import { Filter, Search } from "lucide-react";
 
@@ -47,6 +47,10 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [startDate, setStartDate] = useState<string>(""); // dueDate from
   const [endDate, setEndDate] = useState<string>(""); // dueDate to
+
+  // ========== PAGINATION STATES ==========
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(10); // Fixed items per page
 
   // Project options (unique)
   const projectOptions = useMemo(() => {
@@ -103,8 +107,33 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
       if (!inRange(t.dueDate)) return false;
 
       return true;
+    })
+    // Sort by priority: Working > Open > others, then by due date
+    .sort((a, b) => {
+      // Priority order: Working = 1, Open = 2, others = 3
+      const getPriorityOrder = (status: string) => {
+        if (status === "Working") return 1;
+        if (status === "Open") return 2;
+        return 3;
+      };
+      
+      const aOrder = getPriorityOrder(a.status);
+      const bOrder = getPriorityOrder(b.status);
+      
+      if (aOrder !== bOrder) {
+        return aOrder - bOrder;
+      }
+      
+      // If same priority, sort by due date (earliest first)
+      return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
     });
   }, [q, status, priority, type, project, onlyOverdue, startDate, endDate, transformedTasks, formatDate]);
+
+  // ========== PAGINATION ==========
+  const totalPages = Math.ceil(visibleTasks.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const endIndex = startIndex + itemsPerPage;
+  const paginatedTasks = visibleTasks.slice(startIndex, endIndex);
 
   const clearFilters = () => {
     setQ("");
@@ -115,7 +144,13 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
     setOnlyOverdue(false);
     setStartDate("");
     setEndDate("");
+    setCurrentPage(1); // Reset to first page
   };
+
+  // Reset to first page when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [q, status, priority, type, project, onlyOverdue, startDate, endDate]);
 
   // Convenience counters for Kanban (the UI hiển thị theo danh sách đã lọc)
   const countByStatus = (s: string) => visibleTasks.filter((t) => t.status === s).length;
@@ -311,34 +346,34 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
               <table className="w-full text-sm text-left">
                 <thead className="text-xs text-slate-500 uppercase bg-slate-100 rounded-t-lg">
                   <tr>
-                    <th scope="col" className="px-6 py-3">Tên công việc</th>
-                    <th scope="col" className="px-6 py-3">Loại</th>
-                    <th scope="col" className="px-6 py-3">Dự án</th>
-                    <th scope="col" className="px-6 py-3">Tiến độ</th>
-                    <th scope="col" className="px-6 py-3">Ngày hết hạn</th>
-                    <th scope="col" className="px-6 py-3">Ưu tiên</th>
-                    <th scope="col" className="px-6 py-3">Trạng thái</th>
+                    <th scope="col" className="px-4 py-3 w-2/5">Tên công việc</th>
+                    <th scope="col" className="px-3 py-3 w-16">Loại</th>
+                    <th scope="col" className="px-3 py-3 w-1/6">Dự án</th>
+                    <th scope="col" className="px-3 py-3 w-20">Tiến độ</th>
+                    <th scope="col" className="px-3 py-3 w-24">Hạn</th>
+                    <th scope="col" className="px-3 py-3 w-20">Ưu tiên</th>
+                    <th scope="col" className="px-3 py-3 w-20">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleTasks.length === 0 ? (
+                  {paginatedTasks.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-6 py-8 text-center text-slate-500">
                         {isLoading ? "Đang tải..." : "Không có công việc nào"}
                       </td>
                     </tr>
                   ) : (
-                    visibleTasks.map((task) => {
+                    paginatedTasks.map((task) => {
                       return (
                         <tr
                           key={task.id}
                           className="bg-white border-b border-slate-200 hover:bg-slate-50 table-row transition-all cursor-pointer"
                           onClick={() => handleTaskClick(task)}
                         >
-                          <th scope="row" className="px-6 py-4 font-medium text-slate-900 whitespace-nowrap">
-                            <div className="flex items-center gap-2">
+                          <th scope="row" className="px-4 py-3 font-medium text-slate-900 w-2/5">
+                            <div className="flex items-start gap-2">
                               {task.type === "SubTask" && (
-                                <svg className="w-4 h-4 text-slate-400" fill="currentColor" viewBox="0 0 20 20">
+                                <svg className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
                                   <path
                                     fillRule="evenodd"
                                     d="M7.707 3.293a1 1 0 010 1.414L5.414 7H11a7 7 0 017 7v2a1 1 0 11-2 0v-2a5 5 0 00-5-5H5.414l2.293 2.293a1 1 0 11-1.414 1.414L2.586 7l3.707-3.707a1 1 0 011.414 0z"
@@ -346,32 +381,42 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                                   />
                                 </svg>
                               )}
-                              {task.title}
+                              <div className="min-w-0 flex-1">
+                                <div className="font-medium truncate" title={task.title}>
+                                  {task.title}
+                                </div>
+                                {task.parentTask && (
+                                  <div className="text-xs text-slate-500 truncate mt-0.5" title={`Subtask của: ${task.parentTask}`}>
+                                    ↳ {task.parentTask}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                            {task.parentTask && (
-                              <div className="text-xs text-slate-500 mt-1">↳ Subtask của: {task.parentTask}</div>
-                            )}
                           </th>
-                          <td className="px-6 py-4">
+                          <td className="px-3 py-3 w-16">
                             <span
-                              className={`px-2 py-1 text-xs font-semibold rounded-full ${
+                              className={`px-1.5 py-0.5 text-xs font-semibold rounded-full ${
                                 task.type === "Task" ? "text-blue-800 bg-blue-100" : "text-purple-800 bg-purple-100"
                               }`}
                             >
-                              {task.type}
+                              {task.type === "Task" ? "T" : "ST"}
                             </span>
                           </td>
-                          <td className="px-6 py-4">{task.project}</td>
-                          <td className="px-6 py-4">
+                          <td className="px-3 py-3 w-1/6">
+                            <div className="truncate" title={task.project}>
+                              {task.project}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 w-20">
                             {task.taskProgress !== undefined ? (
-                              <div className="flex items-center gap-2">
-                                <div className="flex-1 bg-slate-200 rounded-full h-2">
+                              <div className="flex items-center gap-1">
+                                <div className="flex-1 bg-slate-200 rounded-full h-1.5 min-w-[40px]">
                                   <div
-                                    className="bg-indigo-600 h-2 rounded-full transition-all duration-300"
+                                    className="bg-indigo-600 h-1.5 rounded-full transition-all duration-300"
                                     style={{ width: `${task.taskProgress}%` }}
                                   ></div>
                                 </div>
-                                <span className="text-xs text-slate-600 font-medium min-w-[3rem]">
+                                <span className="text-xs text-slate-600 font-medium">
                                   {task.taskProgress}%
                                 </span>
                               </div>
@@ -379,14 +424,26 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                               <span className="text-xs text-slate-400">N/A</span>
                             )}
                           </td>
-                          <td className={`px-6 py-4 ${formatDate(task.dueDate).isOverdue ? "text-red-600 font-medium" : ""}`}>
-                            {formatDate(task.dueDate).display}
+                          <td className={`px-3 py-3 w-24 ${formatDate(task.dueDate).isOverdue ? "text-red-600 font-medium" : ""}`}>
+                            <div className="text-xs" title={formatDate(task.dueDate).display}>
+                              {new Date(task.dueDate).toLocaleDateString('vi-VN', { 
+                                day: '2-digit', 
+                                month: '2-digit' 
+                              })}
+                              {formatDate(task.dueDate).isOverdue && (
+                                <div className="text-red-500 font-medium">Trễ</div>
+                              )}
+                            </div>
                           </td>
-                          <td className="px-6 py-4">
-                            <span className={`priority-badge ${getPriorityColor(task.priority)}`}>{task.priority}</span>
+                          <td className="px-3 py-3 w-20">
+                            <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${getPriorityColor(task.priority)}`}>
+                              {task.priority}
+                            </span>
                           </td>
-                          <td className="px-6 py-4">
-                            <span className={`status-badge ${getStatusColor(task.status)}`}>{task.status}</span>
+                          <td className="px-3 py-3 w-20">
+                            <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${getStatusColor(task.status)}`}>
+                              {task.status}
+                            </span>
                           </td>
                         </tr>
                       );
@@ -395,6 +452,94 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                 </tbody>
               </table>
             </div>
+            
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between px-4 py-3 bg-white border-t border-gray-200 sm:px-6">
+                <div className="flex justify-between flex-1 sm:hidden">
+                  <button
+                    onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                    disabled={currentPage === 1}
+                    className="relative inline-flex items-center px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Trước
+                  </button>
+                  <button
+                    onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                    disabled={currentPage === totalPages}
+                    className="relative inline-flex items-center px-4 py-2 ml-3 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Sau
+                  </button>
+                </div>
+                <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm text-gray-700">
+                      Hiển thị{' '}
+                      <span className="font-medium">{startIndex + 1}</span>
+                      {' '}đến{' '}
+                      <span className="font-medium">{Math.min(endIndex, visibleTasks.length)}</span>
+                      {' '}trong tổng số{' '}
+                      <span className="font-medium">{visibleTasks.length}</span>
+                      {' '}kết quả
+                    </p>
+                  </div>
+                  <div>
+                    <nav className="relative z-0 inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
+                      <button
+                        onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                        disabled={currentPage === 1}
+                        className="relative inline-flex items-center px-2 py-2 text-sm font-medium text-gray-500 bg-white border border-gray-300 rounded-l-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <span className="sr-only">Trang trước</span>
+                        <svg className="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
+                          <path fillRule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clipRule="evenodd" />
+                        </svg>
+                      </button>
+                      
+                      {/* Page numbers */}
+                      {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                        let pageNum;
+                        if (totalPages <= 5) {
+                          pageNum = i + 1;
+                        } else if (currentPage <= 3) {
+                          pageNum = i + 1;
+                        } else if (currentPage >= totalPages - 2) {
+                          pageNum = totalPages - 4 + i;
+                        } else {
+                          pageNum = currentPage - 2 + i;
+                        }
+                        
+                        return (
+                          <button
+                            key={pageNum}
+                            onClick={() => setCurrentPage(pageNum)}
+                            className={`relative inline-flex items-center px-4 py-2 text-sm font-medium border ${
+                              currentPage === pageNum
+                                ? 'z-10 bg-indigo-50 border-indigo-500 text-indigo-600'
+                                : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
+                            }`}
+                          >
+                            {pageNum}
+                          </button>
+                        );
+                      })}
+                      
+                      <button
+                        onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                        disabled={currentPage === totalPages}
+                        className="relative inline-flex items-center px-2 py-2 text-sm font-medium text-gray-500 bg-white border border-gray-300 rounded-r-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <span className="sr-only">Trang sau</span>
+                        <svg className="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
+                          <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
+                        </svg>
+                      </button>
+                    </nav>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

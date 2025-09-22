@@ -6,7 +6,6 @@ export const usePhaseProgressAutoUpdate = (projectName: string, onProgressUpdate
   
   const triggerPhaseProgressUpdate = async (taskName: string) => {
     try {
-      console.log(`Task ${taskName} changed, updating affected phase progress...`);
       
       // Get task details to find project
       const taskResponse = await fetch(`/api/resource/Task/${taskName}`, {
@@ -22,9 +21,7 @@ export const usePhaseProgressAutoUpdate = (projectName: string, onProgressUpdate
         const task = taskData.data;
         
         // Only process if task belongs to current project
-        if (task.project === projectName) {
-          console.log(`Task ${taskName} belongs to current project ${projectName}, finding affected phases...`);
-          
+        if (task.project === projectName) {         
           // Get all phases for this project
           const phasesResponse = await fetch('/api/method/frappe.client.get_list', {
             method: 'POST',
@@ -62,7 +59,6 @@ export const usePhaseProgressAutoUpdate = (projectName: string, onProgressUpdate
                   
                   // Check if this phase contains the task
                   if (fullPhase.tasks && fullPhase.tasks.some((phaseTask: any) => phaseTask.task === taskName)) {
-                    console.log(`Updating progress for phase ${phase.name} containing task ${taskName}`);
                     await calculateAndUpdatePhaseProgress(phase.name);
                     
                     // Trigger UI refresh
@@ -88,7 +84,6 @@ export const usePhaseProgressAutoUpdate = (projectName: string, onProgressUpdate
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === 'task_progress_updated' && e.newValue) {
         const taskName = e.newValue;
-        console.log(`Received task progress update signal for: ${taskName}`);
         triggerPhaseProgressUpdate(taskName);
         // Clear the signal
         localStorage.removeItem('task_progress_updated');

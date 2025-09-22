@@ -212,10 +212,8 @@ export class ProjectService {
 
     // Combined mutate function to refresh both queries
     const mutate = React.useCallback(async () => {
-      console.log('Mutating ownedProjects and allProjects...');
       try {
         await Promise.all([mutateOwned(), mutateAll()]);
-        console.log('Data refreshed successfully');
       } catch (error) {
         console.error('Error refreshing data:', error);
       }

@@ -441,7 +441,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                                     }
                                   }}
                                 >
-                                  <div className="col-span-3 text-gray-700 text-sm truncate">
+                                  <div className="col-span-3 text-gray-700 text-sm truncate pl-9">
                                     {subtask.subject}
                                   </div>
                                   <div className="col-span-1 text-center">

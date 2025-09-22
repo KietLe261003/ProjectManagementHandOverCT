@@ -8,6 +8,7 @@ import { useProjectUsers } from '@/services/projectUsersService';
 import { useUpdateTask, useTaskAssignment } from '@/services/taskService';
 import { useManualProgressUpdate, useTaskStatusProgressUpdate } from '@/services/taskProgressService';
 import { toast } from '@/utils/toastUtils';
+import { useUserRoles } from '@/hooks/useUserRoles';
 
 interface EditTaskProps {
   task: any;
@@ -31,6 +32,8 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   
   // Fetch project data to validate dates
   const { data: projectData } = useFrappeGetDoc('Project', projectName);
+  const {roles}=useUserRoles();
+  const hasProjectManager = roles.includes('Project Manager') || roles.includes('Administrator');
 
   // Get project users for permission checking
   const projectUsersData = projectData?.users || [];
@@ -63,6 +66,9 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
     // Check if user is Project Manager (Owner Substitute)
     const currentUserInProject = projectUsersData.find((user: any) => user.user === currentUser);
     if (currentUserInProject?.project_status === 'Project Manager (Owner Substitute)') {
+      return true;
+    }
+    if (hasProjectManager) {
       return true;
     }
 
@@ -307,7 +313,6 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
                 <option value="High">High</option>
-                <option value="Urgent">Urgent</option>
               </select>
             </div>
           </div>

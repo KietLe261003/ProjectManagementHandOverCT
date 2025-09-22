@@ -26,6 +26,15 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
   const [isEditSubTaskOpen, setIsEditSubTaskOpen] = useState(false);
   const [isDeleteSubTaskOpen, setIsDeleteSubTaskOpen] = useState(false);
 
+  const { data: projectData } = useFrappeGetDocList('Project', {
+  fields: ['project_name'],
+  filters: [['name', '=', projectName]]
+});
+
+  const { data: taskData } = useFrappeGetDocList('Task', {
+    fields: ['name', 'subject'],
+    filters: [['name', '=', subtask?.task || '']],
+  });
   // Task progress calculation service
   const { calculateAndUpdateTaskProgress } = useTaskProgressCalculation();
   
@@ -40,8 +49,9 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
 
   // Get assigned user info
   const assignedUser = assignmentData?.[0]?.allocated_to;
-  const { data: userInfo } = useFrappeGetDoc('User', assignedUser || '', {
-    shouldFetch: !!assignedUser
+  const { data: userInfo } = useFrappeGetDoc('User', assignedUser || undefined, {
+        fields: ['name', 'full_name', 'email'],
+        filters: [['email', '=', assignedUser]],
   });
 
   const formatDate = (dateString?: string | null) => {
@@ -81,9 +91,7 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
         
         // Cập nhật progress của phase chứa task này
         try {
-          console.log(`Updating phase progress for task ${subtask.task} in project ${projectName}`);
           await updatePhaseProgressForTask(subtask.task, projectName);
-          console.log('Phase and project progress updated after subtask edit');
         } catch (error) {
           console.error('Error updating phase progress after subtask edit:', error);
         }
@@ -106,9 +114,7 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
         
         // Cập nhật progress của phase chứa task này
         try {
-          console.log(`Updating phase progress for task ${subtask.task} in project ${projectName}`);
           await updatePhaseProgressForTask(subtask.task, projectName);
-          console.log('Phase and project progress updated after subtask delete');
         } catch (error) {
           console.error('Error updating phase progress after subtask delete:', error);
         }
@@ -174,10 +180,6 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
                 <p className="text-sm text-gray-600">SubTask Details</p>
               </div>
             </div>
-            
-            {subtask.description && (
-              <p className="text-gray-700 leading-relaxed">{subtask.description}</p>
-            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -222,7 +224,7 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
             </div>
             <div>
               <p className="text-sm font-medium text-orange-600 uppercase tracking-wide">Parent Task</p>
-              <p className="text-lg font-bold text-gray-900">{subtask.task || 'N/A'}</p>
+              <p className="text-lg font-bold text-gray-900">{taskData?.[0]?.subject || subtask.task}</p>
             </div>
           </div>
         </div>
@@ -234,16 +236,12 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">SubTask ID</span>
-              <span className="text-gray-900 font-semibold">{subtask.name}</span>
-            </div>
-            <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Project</span>
-              <span className="text-gray-900 font-semibold">{projectName}</span>
+              <span className="text-gray-600 font-medium">Project Name</span>
+              <span className="text-gray-900 font-semibold">{projectData?.[0]?.project_name || projectName}</span>
             </div>
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
               <span className="text-gray-600 font-medium">Parent Task</span>
-              <span className="text-gray-900 font-semibold">{subtask.task || 'N/A'}</span>
+              <span className="text-gray-900 font-semibold">{taskData?.[0]?.subject || subtask.task}</span>
             </div>
             <div className="flex items-center justify-between py-3">
               <span className="text-gray-600 font-medium">Status</span>
@@ -263,17 +261,6 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
               <span className="text-gray-600 font-medium">End Date</span>
               <span className="text-gray-900 font-semibold">{formatDate(subtask.end_date)}</span>
             </div>
-            <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Duration</span>
-              <span className="text-gray-900 font-semibold">
-                {subtask.start_date && subtask.end_date
-                  ? `${Math.ceil(
-                      (new Date(subtask.end_date).getTime() - new Date(subtask.start_date).getTime()) /
-                        (1000 * 60 * 60 * 24)
-                    )} days`
-                  : 'N/A'}
-              </span>
-            </div>
             <div className="flex items-center justify-between py-3 border-t border-gray-100">
               <span className="text-gray-600 font-medium flex items-center gap-2">
                 <User className="h-4 w-4" />
@@ -283,13 +270,6 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
                 {assignedUser ? (
                   <div className="flex items-center gap-2">
                     <span>{userInfo?.full_name || assignedUser}</span>
-                    {userInfo?.user_image && (
-                      <img 
-                        src={userInfo.user_image} 
-                        alt={userInfo.full_name || assignedUser}
-                        className="h-6 w-6 rounded-full"
-                      />
-                    )}
                   </div>
                 ) : (
                   <span className="text-gray-400">Not assigned</span>
@@ -311,22 +291,11 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
           </div>
         </div>
       )}
-
-      {/* Activity Timeline Placeholder */}
-      <div className="bg-white border border-gray-200 rounded-xl p-6">
-        <h3 className="text-xl font-semibold text-gray-900 mb-6">Activity Timeline</h3>
-        <div className="text-center py-8 text-gray-500">
-          <div className="text-4xl mb-2">📋</div>
-          <div className="text-lg font-medium mb-1">No activity yet</div>
-          <div className="text-sm">Activity and updates will appear here when available</div>
-        </div>
-      </div>
-
       {/* SubTask Files Section */}
       <FileAttachments
         doctype="SubTask"
         docname={subtask.name}
-        title="SubTask Files"
+        title="SubTask Documents"
         allowUpload={true}
         allowDelete={true}
         className="mt-8"

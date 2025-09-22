@@ -3,7 +3,8 @@ import { useUserAssignedTasks} from "../../services";
 import { useTeamData } from "../../hooks/useTeamData";
 import { useUserRoles } from "../../hooks/useUserRoles";
 import type { TaskItem } from "@/types";
-import EditTaskModal from "./components/EditTaskModal";
+import EditTask from "../projects-page/components/task/EditTask";
+import { EditSubTask } from "../projects-page/components/subtask/EditSubTask";
 import "./TasksPage.css";
 import HeaderTask from "./components/HeaderTask";
 import UserTasksView from './components/UserTasksView';
@@ -29,6 +30,11 @@ export const TasksPage: React.FC = () => {
   const [editModalOpen, setEditModalOpen] = React.useState(false);
   const [selectedTaskForEdit, setSelectedTaskForEdit] =
     React.useState<TaskItem | null>(null);
+  
+  // Modal state for editing subtasks
+  const [editSubTaskModalOpen, setEditSubTaskModalOpen] = React.useState(false);
+  const [selectedSubTaskForEdit, setSelectedSubTaskForEdit] =
+    React.useState<TaskItem | null>(null);
 
   // Fetch user's assigned tasks and subtasks
   const { tasks, subTasks, isLoading, error, mutate, currentUser } = useUserAssignedTasks();
@@ -36,7 +42,6 @@ export const TasksPage: React.FC = () => {
   // Get current user and check their roles
   const { currentUser: authUser } = useFrappeAuth();
   const { hasProjectsManager, isAdministrator } = useUserRoles();
-  console.log("User Roles:", { hasProjectsManager, isAdministrator });
   const isAdmin = authUser === "Administrator" || isAdministrator;
   const isProjectsManager = hasProjectsManager;
   
@@ -146,7 +151,7 @@ export const TasksPage: React.FC = () => {
     return {
       formatted,
       isOverdue,
-      display: isOverdue ? `${formatted} (Trễ)` : formatted,
+      display: isOverdue ? `${formatted} ` : formatted,
     };
   };
 
@@ -156,14 +161,58 @@ export const TasksPage: React.FC = () => {
 
   // Handle task click for editing
   const handleTaskClick = (task: TaskItem) => {
-    setSelectedTaskForEdit(task);
-    setEditModalOpen(true);
+    if (task.type === 'SubTask') {
+      setSelectedSubTaskForEdit(task);
+      setEditSubTaskModalOpen(true);
+    } else {
+      setSelectedTaskForEdit(task);
+      setEditModalOpen(true);
+    }
+  };
+
+  // Transform TaskItem to format expected by EditTask
+  const transformTaskForEdit = (taskItem: TaskItem | null) => {
+    if (!taskItem) return null;
+    
+    return {
+      name: taskItem.referenceName,
+      subject: taskItem.title,
+      status: taskItem.status,
+      priority: taskItem.priority,
+      exp_start_date: taskItem.startDate,
+      exp_end_date: taskItem.endDate || taskItem.dueDate,
+      progress: taskItem.taskProgress || 0,
+      description: taskItem.description,
+      project: taskItem.project
+    };
+  };
+
+  // Transform TaskItem to format expected by EditSubTask
+  const transformSubTaskForEdit = (taskItem: TaskItem | null) => {
+    if (!taskItem) return null;
+    
+    return {
+      name: taskItem.referenceName,
+      subject: taskItem.title,
+      status: taskItem.status,
+      start_date: taskItem.startDate,
+      end_date: taskItem.endDate || taskItem.dueDate,
+      description: taskItem.description,
+      task: taskItem.parentTask, // parent task reference
+      project: taskItem.project
+    };
   };
 
   // Handle modal close
   const handleModalClose = () => {
     setEditModalOpen(false);
     setSelectedTaskForEdit(null);
+  };
+
+  // Handle subtask modal close
+  const handleSubTaskModalClose = () => {
+    setEditSubTaskModalOpen(false);
+    setSelectedSubTaskForEdit(null);
   };
 
   // Handle modal success
@@ -228,12 +277,21 @@ export const TasksPage: React.FC = () => {
       </div>
 
       {/* Edit Task Modal */}
-      <EditTaskModal
-        task={selectedTaskForEdit}
+      <EditTask
+        task={transformTaskForEdit(selectedTaskForEdit)}
+        projectName={selectedTaskForEdit?.project || ''}
         isOpen={editModalOpen}
         onClose={handleModalClose}
         onSuccess={handleModalSuccess}
-        isLeader={role === 'Leader'}
+      />
+
+      {/* Edit SubTask Modal */}
+      <EditSubTask
+        subtask={transformSubTaskForEdit(selectedSubTaskForEdit)}
+        projectName={selectedSubTaskForEdit?.project || ''}
+        isOpen={editSubTaskModalOpen}
+        onClose={handleSubTaskModalClose}
+        onSuccess={handleModalSuccess}
       />
     </div>
   );
