@@ -46,7 +46,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
 
   // Fetch subtasks only for tasks that are in phases
   const { data: subtasks, isLoading: subtasksLoading, mutate: mutateSubtasks } = useFrappeGetDocList('SubTask', {
-    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description'],
+    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description','priority'],
     filters: phaseTaskNames.length > 0 ? [['task', 'in', phaseTaskNames]] : [['task', '=', 'dummy-non-existent-task']],
     orderBy: { field: 'start_date', order: 'asc' },
     limit: 0 // Get subtasks only for phase tasks
@@ -450,7 +450,11 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                                     </span>
                                   </div>
                                   <div className="col-span-1 text-center">
-                                    {/* Subtasks typically don't have priority */}
+                                     {subtask.priority && (
+                                        <span className={`px-1 py-1 text-xs font-semibold rounded-full ${getPriorityColor(subtask.priority)}`}>
+                                          {subtask.priority}
+                                        </span>
+                                      )} 
                                   </div>
                                   <div className="col-span-1 text-center">
                                     <div className="flex items-center justify-center">

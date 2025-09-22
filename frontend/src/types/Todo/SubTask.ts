@@ -24,4 +24,8 @@ export interface SubTask{
 	description?: string
 	/**	Assigned To : Link - User	*/
 	assigned_to?: string
+	/**	Priority : Select	*/
+	priority?: "Low" | "Medium" | "High" 
+	/**	Progress : Percent	*/
+	progress?: number
 }

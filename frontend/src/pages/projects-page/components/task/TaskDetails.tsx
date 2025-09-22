@@ -55,7 +55,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
 
   // Fetch subtasks for this task
   const { data: taskSubTasks, isLoading: subtasksLoading, mutate: mutateSubTasks } = useFrappeGetDocList('SubTask', {
-    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description'],
+    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description', 'priority'],
     filters: [['task', '=', task.name]],
     orderBy: { field: 'start_date', order: 'asc' },
     limit: 0 // Get all subtasks
@@ -375,7 +375,6 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
               </span>
             </div>
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              
               <span className="text-gray-600 font-medium">Priority</span>
               <div className={`px-3 py-1 rounded-full ${getPriorityColor(task.priority || 'Medium')}`}>
                 <span className="font-medium">{task.priority || 'Medium'}</span>
@@ -422,11 +421,13 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
           <div className="border border-gray-200 rounded-lg overflow-hidden">
             {/* Table Header */}
             <div className="bg-gray-50 border-b border-gray-200">
-              <div className="grid grid-cols-12 gap-4 px-6 py-3">
-                <div className="col-span-1 text-sm font-medium text-gray-700">#</div>
-                <div className="col-span-5 text-sm font-medium text-gray-700">SubTask</div>
-                <div className="col-span-2 text-sm font-medium text-gray-700 text-center">Status</div>
-                <div className="col-span-2 text-sm font-medium text-gray-700 text-center">Assign To</div>
+              <div className="grid grid-cols-[50px_1fr_120px_120px_150px_200px] gap-4 px-6 py-3">
+                <div className="text-sm font-medium text-gray-700">#</div>
+                <div className="text-sm font-medium text-gray-700">SubTask</div>
+                <div className="text-sm font-medium text-gray-700 text-center">Status</div>
+                <div className="text-sm font-medium text-gray-700 text-center">Priority</div>
+                <div className="text-sm font-medium text-gray-700 text-center">Progress</div>
+                <div className="text-sm font-medium text-gray-700 text-center">Assign To</div>
               </div>
             </div>
 
@@ -434,11 +435,15 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
             <div className="divide-y divide-gray-100">
               {taskSubTasks && taskSubTasks.length > 0 ? (
                 taskSubTasks.map((subtask: any, index: number) => (
-                  <div key={subtask.name} className="grid grid-cols-12 gap-4 px-6 py-4 hover:bg-gray-50 transition-colors" onClick={() => onViewSubTaskDetails?.(subtask)}>
-                    <div className="col-span-1 flex items-center">
+                  <div
+                    key={subtask.name}
+                    className="grid grid-cols-[50px_1fr_120px_120px_150px_200px] gap-4 px-6 py-4 hover:bg-gray-50 transition-colors cursor-pointer"
+                    onClick={() => onViewSubTaskDetails?.(subtask)}
+                  >
+                    <div className="flex items-center">
                       <span className="text-sm text-gray-600">{index + 1}</span>
                     </div>
-                    <div className="col-span-5 flex items-center gap-3">
+                    <div className="flex items-center gap-3">
                       <div className="p-1 bg-green-100 rounded">
                         <span className="text-sm">✅</span>
                       </div>
@@ -447,12 +452,36 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                         <div className="text-sm text-gray-500">{subtask.name}</div>
                       </div>
                     </div>
-                    <div className="col-span-2 flex items-center justify-center">
-                      <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(subtask.status || 'Open')}`}>
+                    <div className="flex items-center justify-center">
+                      <span
+                        className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(
+                          subtask.status || 'Open'
+                        )}`}
+                      >
                         {subtask.status || 'Open'}
                       </span>
                     </div>
-                    <div className="col-span-2 flex items-center justify-center">
+                    <div className="flex items-center justify-center">
+                      <span
+                        className={`px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(
+                          subtask.priority || 'Medium'
+                        )}`}
+                      >
+                        {subtask.priority || 'Medium'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-center">
+                      <div className="flex items-center gap-2">
+                        <div className="w-12 bg-gray-200 rounded-full h-2">
+                          <div
+                            className="bg-gradient-to-r from-green-500 to-blue-600 h-2 rounded-full"
+                            style={{ width: `${subtask.progress || 0}%` }}
+                          ></div>
+                        </div>
+                        <span className="text-xs text-gray-600 min-w-[30px]">{subtask.progress || 0}%</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-center">
                       <SubTaskAssignment subtask={subtask} />
                     </div>
                   </div>
@@ -466,10 +495,10 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
               )}
 
               {/* Add SubTask Row */}
-              <div className="grid grid-cols-12 gap-4 px-6 py-4 bg-gray-50 border-t border-gray-200">
-                <div className="col-span-12 flex items-center justify-center">
-                  <Button 
-                    variant="ghost" 
+              <div className="grid grid-cols-[50px_1fr_120px_120px_150px_200px] gap-4 px-6 py-4 bg-gray-50 border-t border-gray-200">
+                <div className="col-span-6 flex items-center justify-center">
+                  <Button
+                    variant="ghost"
                     size="sm"
                     className="flex items-center gap-2 text-gray-600 hover:text-gray-900"
                     onClick={() => setIsCreateSubTaskModalOpen(true)}
@@ -480,8 +509,8 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                 </div>
               </div>
             </div>
-          </div>
-        )}
+           </div>
+         )}
       </div>
 
       {/* Task Files Section */}
