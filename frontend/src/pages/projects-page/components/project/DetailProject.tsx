@@ -5,7 +5,6 @@ import {
   Users,
   Edit,
   BookOpen,
-  BarChart3,
 } from "lucide-react";
 import {
   useFrappeGetDoc,
@@ -28,6 +27,7 @@ import EditProject from "./EditProject";
 import DeleteProject from "./DeleteProject";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
 import { useUserRoles } from "@/hooks/useUserRoles";
+import { CommentList } from "@/components";
 // import { useProjectProgressUpdate } from '@/hooks/useProjectProgressUpdate'
 
 interface DetailProjectProps {
@@ -109,6 +109,7 @@ export function DetailProject({
     data: ownerData,
     error: ownerError,
     isLoading: ownerLoading,
+    mutate: refreshOwnerData,
   } = useFrappeGetDoc(
     "User",
     project?.owner || "",
@@ -330,6 +331,7 @@ export function DetailProject({
   // Handle edit success
   const handleEditSuccess = () => {
     refreshProject(); // Refresh current project data
+    refreshOwnerData(); // Refresh owner data
 
     // Also refresh the projects list in parent component if needed
     // This will help update any cached data throughout the app
@@ -813,6 +815,7 @@ export function DetailProject({
                     </div>
                   </div>
                 </div>
+                <CommentList referenceDoctype="Project" referenceName={project.name} />
               </div>
             )}
 
@@ -885,6 +888,7 @@ export function DetailProject({
                       refreshProject();
                     }}
                   />
+                  <CommentList referenceDoctype="project_phase" referenceName={selectedPhase.name} />
                 </div>
               </div>
             )}
@@ -912,6 +916,7 @@ export function DetailProject({
                       setSelectedTask(null);
                     }}
                   />
+                  <CommentList referenceDoctype="Task" referenceName={selectedTask.name} />
                 </div>
               </div>
             )}
@@ -940,11 +945,12 @@ export function DetailProject({
                       setSelectedSubTask(null);
                     }}
                   />
+                  <CommentList referenceDoctype="SubTask" referenceName={selectedSubTask.name} />
                 </div>
               </div>
             )}
           </div>
-
+          
           {/* Quick Actions Footer */}
           <div className="mt-12 bg-white rounded-2xl shadow-lg border border-gray-100 p-8">
             <h4 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-3">
@@ -994,7 +1000,6 @@ export function DetailProject({
           </div>
         </div>
       </div>
-
       {/* Add Member Dialog */}
       <AddTeamMemberDialog
         isOpen={showAddMemberDialog}

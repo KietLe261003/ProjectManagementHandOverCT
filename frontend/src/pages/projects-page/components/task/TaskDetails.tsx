@@ -8,6 +8,7 @@ import DeleteTask from './DeleteTask';
 import { useProjectProgressUpdate } from '@/hooks/useProjectProgressUpdate';
 import { useTaskProgressCalculation } from '@/services/taskProgressService';
 import { FileAttachments } from '@/components/FileAttachments';
+import { truncateName } from '@/utils/truncateName';
 
 interface TaskDetailsProps {
   task: any;
@@ -220,7 +221,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                 <span className="text-xl">📝</span>
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">{task.subject}</h1>
+                <h1 className="text-2xl font-bold text-gray-900">{truncateName(task.subject,70)}</h1>
                 <p className="text-sm text-gray-600">Task Details</p>
               </div>
             </div>
@@ -410,8 +411,8 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                         <span className="text-sm">✅</span>
                       </div>
                       <div>
-                        <div className="font-medium text-gray-900">{subtask.subject || subtask.name}</div>
-                        <div className="text-sm text-gray-500">{subtask.name}</div>
+                        <div className="font-medium text-gray-900">{truncateName(subtask.subject || subtask.name, 50)}</div>
+                        <div className="text-sm text-gray-500">{truncateName(subtask.name, 30)}</div>
                       </div>
                     </div>
                     <div className="col-span-2 flex items-center justify-center">

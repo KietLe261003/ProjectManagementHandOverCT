@@ -9,6 +9,7 @@ import { useUpdateTask, useTaskAssignment } from '@/services/taskService';
 import { useManualProgressUpdate, useTaskStatusProgressUpdate } from '@/services/taskProgressService';
 import { toast } from '@/utils/toastUtils';
 import { useUserRoles } from '@/hooks/useUserRoles';
+import { CreateProjectPhase } from '../phase/CreateProjectPhase';
 
 interface EditTaskProps {
   task: any;
@@ -51,6 +52,57 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
     limit: 1
   });
 
+  // Fetch project phases for selection
+  const { data: projectPhases, isLoading: phasesLoading, mutate: mutatePhases } = useFrappeGetDocList('project_phase', {
+    fields: ['name', 'subject', 'status', 'start_date', 'end_date'],
+    filters: [['project', '=', projectName]],
+    orderBy: { field: 'start_date', order: 'asc' },
+    limit: 0 // Get all phases
+  });
+
+  // State to track current phase of the task
+  const [currentTaskPhase, setCurrentTaskPhase] = useState('');
+
+  // Effect to find current phase of the task by checking each phase's tasks child table
+  useEffect(() => {
+    const findTaskCurrentPhase = async () => {
+      if (!task?.name || !projectPhases || projectPhases.length === 0) {
+        setCurrentTaskPhase('');
+        return;
+      }
+
+      try {
+        // Check each phase to find which one contains our task
+        for (const phase of projectPhases) {
+          try {
+            const response = await fetch(`/api/resource/project_phase/${phase.name}`);
+            if (response.ok) {
+              const phaseData = await response.json();
+              const phaseTasks = phaseData?.data?.tasks || [];
+              
+              // Check if this phase contains our task
+              const taskFound = phaseTasks.find((phaseTask: any) => phaseTask.task === task.name);
+              if (taskFound) {
+                setCurrentTaskPhase(phase.name);
+                return;
+              }
+            }
+          } catch (error) {
+            console.error(`Could not fetch phase ${phase.name}:`, error);
+          }
+        }
+        
+        // If task not found in any phase, set to empty
+        setCurrentTaskPhase('');
+      } catch (error) {
+        console.error('Error finding task phase:', error);
+        setCurrentTaskPhase('');
+      }
+    };
+
+    findTaskCurrentPhase();
+  }, [task?.name, projectPhases]);
+
   // Check if current user can change task status to Completed
   const canMarkAsCompleted = () => {
     // Administrator can always mark as completed
@@ -84,10 +136,12 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
     progress: 0,
     description: '',
     assign_to: '', // Added assign_to field
+    selectedPhase: '', // Added phase selection field
   });
 
   // State để track task có subtasks hay không
   const [hasSubtasks, setHasSubtasks] = useState(false);
+  const [isCreatePhaseModalOpen, setIsCreatePhaseModalOpen] = useState(false);
 
   // Update form data when task changes
   useEffect(() => {
@@ -107,9 +161,10 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         progress: task.progress || 0,
         description: cleanDescription,
         assign_to: currentAssignment,
+        selectedPhase: currentTaskPhase, // Use currentTaskPhase instead
       });
     }
-  }, [task, existingToDos]);
+  }, [task, existingToDos, currentTaskPhase]); // Updated dependency
 
   // Check if task has subtasks when subtasks data changes
   useEffect(() => {
@@ -200,6 +255,70 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
           }
         }
       }
+
+      // Handle phase changes
+      const newPhase = formData.selectedPhase;
+
+      if (currentTaskPhase !== newPhase) {
+        try {
+          // Remove task from old phase by updating the parent project_phase document
+          if (currentTaskPhase) {
+            // Get the current phase document using fetch
+            const currentPhaseResponse = await fetch(`/api/resource/project_phase/${currentTaskPhase}`);
+            const currentPhaseData = await currentPhaseResponse.json();
+            
+            if (currentPhaseData?.data?.tasks) {
+              // Filter out the current task from the tasks array
+              const updatedTasks = currentPhaseData.data.tasks.filter(
+                (phaseTask: any) => phaseTask.task !== task.name
+              );
+              // Update the phase document with the filtered tasks using fetch
+              await fetch(`/api/resource/project_phase/${currentTaskPhase}`, {
+                method: 'PUT',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  tasks: updatedTasks
+                })
+              });
+            }
+          }
+
+          // Add task to new phase by updating the parent document
+          if (newPhase) {
+            // Get the new phase document using fetch
+            const newPhaseResponse = await fetch(`/api/resource/project_phase/${newPhase}`);
+            const newPhaseData = await newPhaseResponse.json();
+            const existingTasks = newPhaseData?.data?.tasks || [];
+            
+            // Add the new task to the existing tasks array
+            const newPhaseTask = {
+              task: task.name,
+              subject: formData.subject,
+              start_date: formData.exp_start_date || null,
+              end_date: formData.exp_end_date || null,
+              status: formData.status || 'Open'
+            };
+            
+            // Update the phase document with the new task added using fetch
+            await fetch(`/api/resource/project_phase/${newPhase}`, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                tasks: [...existingTasks, newPhaseTask]
+              })
+            });
+          }
+        } catch (phaseError) {
+          console.error('Error updating task phase:', phaseError);
+          toast.error("Failed to update task phase", {
+            description: "The task was updated but phase linking failed. Please try again.",
+          });
+        }
+      }
       
       // Show success message
       toast.success("Task updated successfully", {
@@ -248,6 +367,7 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         progress: task.progress || 0,
         description: cleanDescription,
         assign_to: currentAssignment,
+        selectedPhase: currentTaskPhase, // Use currentTaskPhase instead of empty string
       });
     }
     onClose();
@@ -350,6 +470,52 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
             )}
           </div>
 
+          {/* Phase Selection Field */}
+          <div className="space-y-2">
+            <Label htmlFor="selectedPhase">
+              Project Phase <span className="text-red-500">*</span>
+            </Label>
+            <div className="flex flex-col items-center gap-2">
+              {(!projectPhases || projectPhases.length === 0) && !phasesLoading ? (
+                <div className="flex h-10 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-500 items-center">
+                  No phases available for this project
+                </div>
+              ) : (
+                <select
+                  id="selectedPhase"
+                  value={formData.selectedPhase}
+                  onChange={(e) => handleInputChange('selectedPhase', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  disabled={phasesLoading}
+                >
+                  <option value="">Choose a phase...</option>
+                  {projectPhases?.map((phase: any) => (
+                    <option key={phase.name} value={phase.name}>
+                      {phase.subject} {phase.status && `(${phase.status})`}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsCreatePhaseModalOpen(true)}
+                className="whitespace-nowrap w-full"
+              >
+                {(!projectPhases || projectPhases.length === 0) && !phasesLoading ? 'Create First Phase' : 'Create Other Phase'}
+              </Button>
+            </div>
+            {phasesLoading && (
+              <p className="text-sm text-gray-500">Loading phases...</p>
+            )}
+            {currentTaskPhase && (
+              <p className="text-sm text-blue-600">
+                💡 Task is currently linked to a phase
+              </p>
+            )}
+          </div>
+
           {/* Date Range */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -443,6 +609,19 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
           </DialogFooter>
         </form>
       </DialogContent>
+
+      {/* Create Project Phase Modal */}
+      <CreateProjectPhase
+        isOpen={isCreatePhaseModalOpen}
+        onClose={() => setIsCreatePhaseModalOpen(false)}
+        projectName={projectName}
+        onSuccess={async () => {
+          // Close the create phase modal and refresh phases data
+          setIsCreatePhaseModalOpen(false);
+          // Refresh the phases list
+          await mutatePhases();
+        }}
+      />
     </Dialog>
   );
 };

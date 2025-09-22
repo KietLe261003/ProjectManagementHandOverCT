@@ -5,6 +5,7 @@ export { MetricCard } from './MetricCard';
 export { StatusBadge } from './StatusBadge';
 export { LoadingSpinner } from './LoadingSpinner';
 export { FileAttachments } from './FileAttachments';
+export { default as CommentList } from './CommentList';
 
 // Input components
 export { Combobox } from './input/Combobox';

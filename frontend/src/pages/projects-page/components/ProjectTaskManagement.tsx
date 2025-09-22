@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CreateProjectPhase } from './phase/CreateProjectPhase';
 import { usePhaseProgressAutoUpdate } from '@/hooks/usePhaseProgressAutoUpdate';
+import { CreateTask } from './task/CreateTask';
 
 interface ProjectTaskManagementProps {
   projectName: string;
@@ -22,6 +23,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
   const [isCreatePhaseModalOpen, setIsCreatePhaseModalOpen] = useState(false);
   const [phasesWithTasks, setPhasesWithTasks] = useState<any[]>([]);
+  const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
 
   // Fetch project phases list first
   const { data: phasesList, isLoading: phasesLoading, mutate: mutatePhases } = useFrappeGetDocList('project_phase', {
@@ -223,14 +225,25 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between">
         <h3 className="text-xl font-semibold text-gray-900">Project Phases</h3>
-        <Button 
-          size="sm" 
-          className="flex items-center gap-2"
-          onClick={() => setIsCreatePhaseModalOpen(true)}
-        >
-          <Plus className="h-4 w-4" />
-          Add Phase
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button 
+            size="sm" 
+            variant="outline"
+            className="flex items-center gap-2"
+            onClick={() => setIsCreateTaskModalOpen(true)}
+          >
+            <Plus className="h-4 w-4" />
+            Add Task
+          </Button>
+          <Button 
+            size="sm" 
+            className="flex items-center gap-2"
+            onClick={() => setIsCreatePhaseModalOpen(true)}
+          >
+            <Plus className="h-4 w-4" />
+            Add Phase
+          </Button>
+        </div>
       </div>
 
       {/* Phase Tree */}
@@ -520,6 +533,18 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
           <div className="text-sm text-purple-600">Total Subtasks</div>
         </div>
       </div>
+      {/* Create Task Modal */}
+      <CreateTask
+        isOpen={isCreateTaskModalOpen}
+        onClose={() => setIsCreateTaskModalOpen(false)}
+        projectName={projectName}
+        onSuccess={async () => {
+          // Refresh all data after task creation
+          await mutatePhases(); // Refresh phases data
+          await mutateTasks();   // Refresh tasks data
+          await mutateSubtasks(); // Refresh subtasks data
+        }}
+      />
 
       {/* Create Project Phase Modal */}
       <CreateProjectPhase
