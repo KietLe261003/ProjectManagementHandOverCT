@@ -2,6 +2,7 @@ import { getPriorityColor, getStatusColor } from "@/utils/color";
 import React, { useMemo, useState, useEffect } from "react";
 import { KanbanCard } from "./KanbanCard";
 import { Filter, Search } from "lucide-react";
+import { truncateName } from "@/utils/truncateName";
 
 
 interface UserTasksViewProps {
@@ -29,6 +30,13 @@ const normalize = (s: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
+// Utility function to truncate project name
+const truncateProjectName = (projectName: string, maxLength: number = 20) => {
+  if (!projectName) return "";
+  if (projectName.length <= maxLength) return projectName;
+  return projectName.substring(0, maxLength) + "...";
+};
+
 const UserTasksView: React.FC<UserTasksViewProps> = ({
   isLoading,
   handleRefresh,
@@ -51,6 +59,9 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
   // ========== PAGINATION STATES ==========
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10); // Fixed items per page
+  
+  // ========== TOOLTIP STATES ==========
+  const [hoveredProject, setHoveredProject] = useState<{ name: string; x: number; y: number } | null>(null);
 
   // Project options (unique)
   const projectOptions = useMemo(() => {
@@ -151,6 +162,15 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
   useEffect(() => {
     setCurrentPage(1);
   }, [q, status, priority, type, project, onlyOverdue, startDate, endDate]);
+
+  // Handle project hover for both table and kanban
+  const handleProjectHover = (projectName: string, x: number, y: number) => {
+    setHoveredProject({ name: projectName, x, y });
+  };
+
+  const handleProjectLeave = () => {
+    setHoveredProject(null);
+  };
 
   // Convenience counters for Kanban (the UI hiển thị theo danh sách đã lọc)
   const countByStatus = (s: string) => visibleTasks.filter((t) => t.status === s).length;
@@ -383,11 +403,11 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                               )}
                               <div className="min-w-0 flex-1">
                                 <div className="font-medium truncate" title={task.title}>
-                                  {task.title}
+                                  {truncateName(task.title, 50)}
                                 </div>
                                 {task.parentTask && (
                                   <div className="text-xs text-slate-500 truncate mt-0.5" title={`Subtask của: ${task.parentTask}`}>
-                                    ↳ {task.parentTask}
+                                    ↳ {truncateName(task.parentTask, 30)}
                                   </div>
                                 )}
                               </div>
@@ -403,8 +423,21 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                             </span>
                           </td>
                           <td className="px-3 py-3 w-1/6">
-                            <div className="truncate" title={task.project}>
-                              {task.project}
+                            <div 
+                              className="relative cursor-pointer"
+                              onMouseEnter={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                handleProjectHover(
+                                  task.project,
+                                  rect.left + rect.width / 2,
+                                  rect.top - 10
+                                );
+                              }}
+                              onMouseLeave={handleProjectLeave}
+                            >
+                              <div className="truncate text-sm">
+                                {truncateProjectName(task.project, 15)}
+                              </div>
                             </div>
                           </td>
                           <td className="px-3 py-3 w-20">
@@ -555,7 +588,14 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                 </h3>
                 <div className="space-y-4">
                   {visibleTasks.filter((t) => t.status === "Open").map((task) => (
-                    <KanbanCard key={task.id} task={task} onClick={() => handleTaskClick(task)} formatDate={formatDate} />
+                    <KanbanCard 
+                      key={task.id} 
+                      task={task} 
+                      onClick={() => handleTaskClick(task)} 
+                      formatDate={formatDate}
+                      onProjectHover={handleProjectHover}
+                      onProjectLeave={handleProjectLeave}
+                    />
                   ))}
                 </div>
               </div>
@@ -568,7 +608,15 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                 </h3>
                 <div className="space-y-4">
                   {visibleTasks.filter((t) => t.status === "Working").map((task) => (
-                    <KanbanCard key={task.id} task={task} onClick={() => handleTaskClick(task)} formatDate={formatDate} barClass="bg-orange-500" />
+                    <KanbanCard 
+                      key={task.id} 
+                      task={task} 
+                      onClick={() => handleTaskClick(task)} 
+                      formatDate={formatDate} 
+                      barClass="bg-orange-500"
+                      onProjectHover={handleProjectHover}
+                      onProjectLeave={handleProjectLeave}
+                    />
                   ))}
                 </div>
               </div>
@@ -581,7 +629,15 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                 </h3>
                 <div className="space-y-4">
                   {visibleTasks.filter((t) => t.status === "Overdue").map((task) => (
-                    <KanbanCard key={task.id} task={task} onClick={() => handleTaskClick(task)} formatDate={formatDate} barClass="bg-orange-500" />
+                    <KanbanCard 
+                      key={task.id} 
+                      task={task} 
+                      onClick={() => handleTaskClick(task)} 
+                      formatDate={formatDate} 
+                      barClass="bg-orange-500"
+                      onProjectHover={handleProjectHover}
+                      onProjectLeave={handleProjectLeave}
+                    />
                   ))}
                 </div>
               </div>
@@ -594,7 +650,15 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                 </h3>
                 <div className="space-y-4">
                   {visibleTasks.filter((t) => t.status === "Pending Review").map((task) => (
-                    <KanbanCard key={task.id} task={task} onClick={() => handleTaskClick(task)} formatDate={formatDate} barClass="bg-orange-500" />
+                    <KanbanCard 
+                      key={task.id} 
+                      task={task} 
+                      onClick={() => handleTaskClick(task)} 
+                      formatDate={formatDate} 
+                      barClass="bg-orange-500"
+                      onProjectHover={handleProjectHover}
+                      onProjectLeave={handleProjectLeave}
+                    />
                   ))}
                 </div>
               </div>
@@ -607,7 +671,15 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                 </h3>
                 <div className="space-y-4">
                   {visibleTasks.filter((t) => t.status === "Completed").map((task) => (
-                    <KanbanCard key={task.id} task={task} onClick={() => handleTaskClick(task)} formatDate={formatDate} completed />
+                    <KanbanCard 
+                      key={task.id} 
+                      task={task} 
+                      onClick={() => handleTaskClick(task)} 
+                      formatDate={formatDate} 
+                      completed
+                      onProjectHover={handleProjectHover}
+                      onProjectLeave={handleProjectLeave}
+                    />
                   ))}
                 </div>
               </div>
@@ -624,6 +696,23 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
           </div>
         )}
       </section>
+      
+      {/* Project Name Tooltip */}
+      {hoveredProject && (
+        <div
+          className="fixed z-50 pointer-events-none"
+          style={{
+            left: `${Math.min(Math.max(hoveredProject.x, 100), window.innerWidth - 200)}px`,
+            top: `${Math.max(hoveredProject.y, 20)}px`,
+            transform: 'translate(-50%, -100%)'
+          }}
+        >
+          <div className="bg-gray-900 text-white text-sm px-3 py-2 rounded-lg shadow-lg max-w-xs break-words whitespace-normal">
+            <div className="font-medium">{hoveredProject.name}</div>
+            <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
