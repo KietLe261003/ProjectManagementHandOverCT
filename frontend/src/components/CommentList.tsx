@@ -198,11 +198,11 @@ const CommentList: React.FC<CommentListProps> = ({
     );
   }
 
-  if (!comments || comments.length === 0) {
+  if (!comments) {
     return (
       <div className={`text-center p-8 text-gray-500 ${className}`}>
         <MessageCircle className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-        <p>No comments found for this {referenceDoctype.toLowerCase()}.</p>
+        <p>Load Comment Error {referenceDoctype.toLowerCase()}.</p>
       </div>
     );
   }

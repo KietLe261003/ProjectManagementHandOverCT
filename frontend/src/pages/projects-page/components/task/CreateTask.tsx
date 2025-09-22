@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useCreatePhaseTask } from '@/services/phaseTaskService';
 import { useProjectUsers } from '@/services/projectUsersService';
-import { useFrappeGetDoc } from 'frappe-react-sdk';
+import { useFrappeGetDoc, useFrappeGetDocList } from 'frappe-react-sdk';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from '@/utils/toastUtils';
+import { CreateProjectPhase } from '../phase/CreateProjectPhase';
 
 interface CreateTaskProps {
   isOpen: boolean;
@@ -40,11 +41,13 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
     task_weight: 1,
     exp_start_date: '',
     exp_end_date: '',
-    assign_to: ''
+    assign_to: '',
+    selectedPhase: phaseId || '' // Use passed phaseId or empty for selection
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCreatePhaseModalOpen, setIsCreatePhaseModalOpen] = useState(false);
 
   const { createTaskWithPhase, isLoading } = useCreatePhaseTask();
   
@@ -53,6 +56,14 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
   
   // Fetch project data to validate dates
   const { data: projectData } = useFrappeGetDoc('Project', projectName);
+
+  // Fetch project phases for selection
+  const { data: projectPhases, isLoading: phasesLoading, mutate: mutatePhases } = useFrappeGetDocList('project_phase', {
+    fields: ['name', 'subject', 'status', 'start_date', 'end_date'],
+    filters: [['project', '=', projectName]],
+    orderBy: { field: 'start_date', order: 'asc' },
+    limit: 0 // Get all phases
+  });
 
   const handleInputChange = (field: string, value: string | number) => {
     setFormData(prev => ({
@@ -74,6 +85,10 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
 
     if (!formData.subject.trim()) {
       newErrors.subject = 'Task subject is required';
+    }
+
+    if (!formData.selectedPhase) {
+      newErrors.selectedPhase = 'Please select a phase for this task';
     }
 
     setErrors(newErrors);
@@ -125,7 +140,7 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
         // Only include date fields if they have values
         exp_start_date: formData.exp_start_date || undefined,
         exp_end_date: formData.exp_end_date || undefined,
-        phaseId: phaseId, // Add phaseId to the data object
+        phaseId: formData.selectedPhase || phaseId, // Use selected phase or fallback to passed phaseId
         assign_to: formData.assign_to || undefined // Only include if not empty
       };
 
@@ -154,7 +169,8 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
         task_weight: 1,
         exp_start_date: '',
         exp_end_date: '',
-        assign_to: ''
+        assign_to: '',
+        selectedPhase: ''
       });
       setErrors({});
       
@@ -206,7 +222,8 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
       task_weight: 1,
       exp_start_date: '',
       exp_end_date: '',
-      assign_to: ''
+      assign_to: '',
+      selectedPhase: ''
     });
     setErrors({});
     onClose();
@@ -229,7 +246,7 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
               </>
             )}
             <br />
-            <span className="text-gray-600">💡 Assigning to a user will automatically create a ToDo item for them</span>
+            <span className="text-gray-600">💡 Tasks must be assigned to a project phase and can optionally be assigned to a user</span>
           </DialogDescription>
         </DialogHeader>
 
@@ -314,6 +331,55 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
               )}
             </div>
 
+            {/* Phase Selection Field */}
+            <div className='flex flex-col gap-4'>
+              <Label htmlFor="selectedPhase">
+                Project Phase <span className="text-red-500">*</span>
+              </Label>
+              <div className="flex flex-col items-center gap-2">
+                {(!projectPhases || projectPhases.length === 0) && !phasesLoading ? (
+                  <div className="flex h-10 w-full rounded-md border border-input bg-gray-50 px-3 py-2 text-sm text-gray-500 items-center">
+                    No phases available for this project
+                  </div>
+                ) : (
+                  <select
+                    id="selectedPhase"
+                    value={formData.selectedPhase}
+                    onChange={(e) => handleInputChange('selectedPhase', e.target.value)}
+                    className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${errors.selectedPhase ? 'border-red-500' : ''}`}
+                    disabled={phasesLoading}
+                  >
+                    <option value="">Choose a phase...</option>
+                    {projectPhases?.map((phase: any) => (
+                      <option key={phase.name} value={phase.name}>
+                        {phase.subject} {phase.status && `(${phase.status})`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsCreatePhaseModalOpen(true)}
+                  className="whitespace-nowrap w-full"
+                >
+                  {(!projectPhases || projectPhases.length === 0) && !phasesLoading ? 'Create First Phase' : 'Create Other Phase'}
+                </Button>
+              </div>
+              {errors.selectedPhase && (
+                <p className="text-sm text-red-600 mt-1">{errors.selectedPhase}</p>
+              )}
+              {phasesLoading && (
+                <p className="text-sm text-gray-500">Loading phases...</p>
+              )}
+              {phaseId && (
+                <p className="text-sm text-blue-600">
+                  💡 Phase is pre-selected from current view
+                </p>
+              )}
+            </div>
+
             {/* Date Fields */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -372,6 +438,19 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
           </DialogFooter>
         </form>
       </DialogContent>
+
+      {/* Create Project Phase Modal */}
+      <CreateProjectPhase
+        isOpen={isCreatePhaseModalOpen}
+        onClose={() => setIsCreatePhaseModalOpen(false)}
+        projectName={projectName}
+        onSuccess={async () => {
+          // Close the create phase modal and refresh phases data
+          setIsCreatePhaseModalOpen(false);
+          // Refresh the phases list
+          await mutatePhases();
+        }}
+      />
     </Dialog>
   );
 };
