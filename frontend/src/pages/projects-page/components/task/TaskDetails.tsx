@@ -42,7 +42,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
     setTooltipContent(null);
   };
 
-  const { data: projectData } = useFrappeGetDocList('Project', {
+  const { data: projectData, mutate: mutateProjectData } = useFrappeGetDocList('Project', {
     fields: ['project_name'],
     filters: [['name', '=', projectName]]
   });
@@ -62,15 +62,35 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
   });
 
   // Fetch assignment information for this task
-  const { data: taskAssignment } = useFrappeGetDocList('ToDo', {
+  const { data: taskAssignment, mutate: mutateTaskAssignment } = useFrappeGetDocList('ToDo', {
     fields: ['name', 'allocated_to', 'status'],
     filters: [['reference_type', '=', 'Task'], ['reference_name', '=', task.name]],
     limit: 1
   });
 
+  // Fetch TaskTeam_Approver information for this task
+  const { data: taskTeamApprover, mutate: mutateTaskTeamApprover } = useFrappeGetDocList('TaskTeam_Approver', {
+    fields: ['name', 'task', 'team', 'approver'],
+    filters: [['task', '=', task.name]],
+    limit: 1
+  });
+
+  // Get team info if available
+  const teamInfo = taskTeamApprover?.[0];
+  const { data: teamData, mutate: mutateTeamData } = useFrappeGetDoc('Team', teamInfo?.team || undefined, {
+    fields: ['name', 'team', 'teamlead'],
+    filters: [['name', '=', teamInfo?.team || '']]
+  });
+
+  // Get approver user info if available
+  const { data: approverInfo, mutate: mutateApproverInfo } = useFrappeGetDoc('User', teamInfo?.approver || undefined, {
+    fields: ['name', 'full_name', 'email', 'user_image'],
+    filters: [['email', '=', teamInfo?.approver || '']]
+  });
+
   // Get assigned user info if available
   const assignedUser = taskAssignment && taskAssignment.length > 0 ? taskAssignment[0].allocated_to : null;
-  const { data: userInfo } = useFrappeGetDoc('User', assignedUser || undefined, {
+  const { data: userInfo, mutate: mutateUserInfo } = useFrappeGetDoc('User', assignedUser || undefined, {
     fields: ['name', 'full_name', 'email', 'user_image'],
     filters: [['email', '=', assignedUser]],
     limit:1
@@ -122,6 +142,14 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
   };
 
   const handleEditSuccess = () => {
+    // Refresh all data after edit
+    mutateTaskAssignment();
+    mutateTaskTeamApprover();
+    mutateTeamData();
+    mutateApproverInfo();
+    mutateUserInfo();
+    mutateProjectData();
+    
     if (onTaskUpdated) {
       onTaskUpdated();
     }
@@ -326,20 +354,16 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                 <span className="font-medium">{task.status || 'Open'}</span>
               </div>
             </div>
-            <div className="flex items-center justify-between py-3">
-              <span className="text-gray-600 font-medium">Priority</span>
-              <div className={`px-3 py-1 rounded-full ${getPriorityColor(task.priority || 'Medium')}`}>
-                <span className="font-medium">{task.priority || 'Medium'}</span>
+            {teamInfo?.team && (
+              <div className="flex items-center justify-between py-3">
+                <span className="text-gray-600 font-medium">Team</span>
+                <span className="font-medium">{teamData?.team || teamInfo.team}</span>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="space-y-4">
-            <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Subtasks Count</span>
-              <span className="text-gray-900 font-semibold">{taskSubTasks?.length || 0}</span>
-            </div>
-            <div className="flex items-center justify-between py-3 border-b border-gray-100">
+            <div className="flex items-center justify-between py-3 border-b border-gray-100"> 
               <span className="text-gray-600 font-medium">Duration</span>
               <span className="text-gray-900 font-semibold">
                 {task.exp_start_date && task.exp_end_date
@@ -350,18 +374,27 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                   : 'N/A'}
               </span>
             </div>
-            <div className="flex items-center justify-between py-3">
-              <span className="text-gray-600 font-medium">Assigned To</span>
-              {taskAssignment && taskAssignment.length > 0 ? (
-                <div>
-                  <p className="text-lg font-bold text-gray-900">
-                    {userInfo?.full_name || assignedUser}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-lg font-bold text-gray-900">Unassigned</p>
-              )}
+            <div className="flex items-center justify-between py-3 border-b border-gray-100">
+              
+              <span className="text-gray-600 font-medium">Priority</span>
+              <div className={`px-3 py-1 rounded-full ${getPriorityColor(task.priority || 'Medium')}`}>
+                <span className="font-medium">{task.priority || 'Medium'}</span>
+              </div>
             </div>
+            {teamInfo?.team && (
+              <div className="flex items-center justify-between py-3">
+                <span className="text-gray-600 font-medium">Approver By</span>
+                {teamInfo?.approver ? (
+                  <div>
+                    <p className="text-lg font-bold text-gray-900">
+                      Leader - {approverInfo?.full_name || teamInfo.approver}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-lg font-bold text-gray-900">N/A</p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

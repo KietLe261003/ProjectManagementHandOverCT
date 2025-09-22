@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { useFrappeGetDocList, useFrappeGetDoc, useFrappeAuth } from 'frappe-react-sdk';
+import { useFrappeGetDocList, useFrappeGetDoc, useFrappeAuth, useFrappeCreateDoc, useFrappeDeleteDoc } from 'frappe-react-sdk';
 import { useProjectUsers } from '@/services/projectUsersService';
 import { useUpdateTask, useTaskAssignment } from '@/services/taskService';
 import { useManualProgressUpdate, useTaskStatusProgressUpdate } from '@/services/taskProgressService';
@@ -30,8 +30,41 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   // Fetch project users for assignment dropdown
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
   
+  // Create a comprehensive mutate function for all data
+  const mutateAllData = async () => {
+    try {
+      await Promise.all([
+        mutateTaskTeamApprover(),
+        mutateExistingToDos(),
+        mutateSubtasks(),
+        mutateProjectData(),
+        mutateTeams(),
+        formData.approver ? mutateApproverInfo() : Promise.resolve()
+      ]);
+    } catch (error) {
+      console.error('Error refreshing data:', error);
+    }
+  };
+  
+  // Fetch teams for team selection
+  const { data: teams, isLoading: teamsLoading, mutate: mutateTeams } = useFrappeGetDocList('Team', {
+    fields: ['name', 'team', 'teamlead'],
+    orderBy: { field: 'team', order: 'asc' }
+  });
+  
+  // Fetch existing TaskTeam_Approver for this task
+  const { data: existingTaskTeamApprover, mutate: mutateTaskTeamApprover } = useFrappeGetDocList('TaskTeam_Approver', {
+    fields: ['name', 'task', 'team', 'approver'],
+    filters: [['task', '=', task?.name || '']],
+    limit: 1
+  });
+  
+  // Hooks for managing TaskTeam_Approver
+  const { createDoc: createTaskTeamApprover } = useFrappeCreateDoc();
+  const { deleteDoc: deleteTaskTeamApprover } = useFrappeDeleteDoc();
+  
   // Fetch project data to validate dates
-  const { data: projectData } = useFrappeGetDoc('Project', projectName);
+  const { data: projectData, mutate: mutateProjectData } = useFrappeGetDoc('Project', projectName);
   const {roles}=useUserRoles();
   const hasProjectManager = roles.includes('Project Manager') || roles.includes('Administrator');
 
@@ -39,13 +72,13 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   const projectUsersData = projectData?.users || [];
   
   // Fetch current ToDo assignments for this task
-  const { data: existingToDos } = useFrappeGetDocList('ToDo', {
+  const { data: existingToDos, mutate: mutateExistingToDos } = useFrappeGetDocList('ToDo', {
     fields: ['name', 'allocated_to'],
     filters: [['reference_type', '=', 'Task'], ['reference_name', '=', task?.name || '']],
   });
   
   // Fetch subtasks to check if task has subtasks
-  const { data: subtasks } = useFrappeGetDocList('SubTask', {
+  const { data: subtasks, mutate: mutateSubtasks } = useFrappeGetDocList('SubTask', {
     fields: ['name'],
     filters: [['task', '=', task?.name || '']],
     limit: 1
@@ -84,16 +117,26 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
     progress: 0,
     description: '',
     assign_to: '', // Added assign_to field
+    team: '',
+    approver: ''
   });
 
   // State để track task có subtasks hay không
   const [hasSubtasks, setHasSubtasks] = useState(false);
+
+  // Fetch approver user info if available
+  const { data: approverInfo, mutate: mutateApproverInfo } = useFrappeGetDoc('User', formData.approver || undefined, {
+    fields: ['name', 'full_name', 'email'],
+  });
 
   // Update form data when task changes
   useEffect(() => {
     if (task) {
       // Find current assignment from existing ToDos
       const currentAssignment = existingToDos?.[0]?.allocated_to || '';
+      
+      // Get current team and approver from TaskTeam_Approver
+      const currentTaskTeam = existingTaskTeamApprover?.[0];
       
       // Strip HTML tags from description
       const cleanDescription = task.description ? task.description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() : '';
@@ -107,9 +150,11 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         progress: task.progress || 0,
         description: cleanDescription,
         assign_to: currentAssignment,
+        team: currentTaskTeam?.team || '',
+        approver: currentTaskTeam?.approver || ''
       });
     }
-  }, [task, existingToDos]);
+  }, [task, existingToDos, existingTaskTeamApprover]);
 
   // Check if task has subtasks when subtasks data changes
   useEffect(() => {
@@ -121,6 +166,22 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
       ...prev,
       [field]: value
     }));
+  };
+
+  // Special handler for team selection with auto-approver population
+  const handleTeamChange = async (teamName: string) => {
+    const selectedTeam = teams?.find(team => team.team === teamName);
+    
+    setFormData(prev => ({
+      ...prev,
+      team: teamName,
+      approver: selectedTeam?.teamlead || ''
+    }));
+
+    // Refresh approver info if available
+    if (selectedTeam?.teamlead) {
+      setTimeout(() => mutateApproverInfo(), 100);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -200,11 +261,51 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
           }
         }
       }
+
+      // Handle TaskTeam_Approver changes
+      const currentTaskTeam = existingTaskTeamApprover?.[0];
+      const currentTeam = currentTaskTeam?.team || '';
+      const currentApprover = currentTaskTeam?.approver || '';
+      const newTeam = formData.team;
+      const newApprover = formData.approver;
+
+      if (currentTeam !== newTeam || currentApprover !== newApprover) {
+        // Delete existing TaskTeam_Approver if exists
+        if (currentTaskTeam) {
+          try {
+            await deleteTaskTeamApprover('TaskTeam_Approver', currentTaskTeam.name);
+            await mutateTaskTeamApprover(); // Refresh data
+          } catch (deleteError) {
+            console.error('Error deleting TaskTeam_Approver:', deleteError);
+          }
+        }
+
+        // Create new TaskTeam_Approver if team is provided
+        if (newTeam && newApprover) {
+          try {
+            await createTaskTeamApprover('TaskTeam_Approver', {
+              task: task.name,
+              team: newTeam,
+              approver: newApprover
+            });
+            await mutateTaskTeamApprover(); // Refresh data
+          } catch (createError) {
+            console.error('Error creating TaskTeam_Approver:', createError);
+          }
+        }
+      }
       
       // Show success message
+      const teamApproverInfo = formData.team && formData.approver 
+        ? ` with team "${formData.team}" and approver "${approverInfo?.full_name || formData.approver}"`
+        : '';
+        
       toast.success("Task updated successfully", {
-        description: `Task "${formData.subject}" has been updated.`,
+        description: `Task "${formData.subject}" has been updated${teamApproverInfo}.`,
       });
+
+      // Refresh all data after successful update
+      await mutateAllData();
       
       if (onSuccess) {
         onSuccess();
@@ -236,6 +337,9 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
     if (task) {
       const currentAssignment = existingToDos?.[0]?.allocated_to || '';
       
+      // Get current team and approver from TaskTeam_Approver
+      const currentTaskTeam = existingTaskTeamApprover?.[0];
+      
       // Strip HTML tags from description
       const cleanDescription = task.description ? task.description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() : '';
       
@@ -248,6 +352,8 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         progress: task.progress || 0,
         description: cleanDescription,
         assign_to: currentAssignment,
+        team: currentTaskTeam?.team || '',
+        approver: currentTaskTeam?.approver || ''
       });
     }
     onClose();
@@ -348,6 +454,45 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
                 💡 Changing assignment will update the ToDo automatically
               </p>
             )}
+          </div>
+
+          {/* Team and Approver */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="team">Team</Label>
+              <select
+                id="team"
+                value={formData.team}
+                onChange={(e) => handleTeamChange(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                disabled={teamsLoading}
+              >
+                <option value="">Select team (Optional)</option>
+                {teams?.map((team: any) => (
+                  <option key={team.name} value={team.name}>
+                    {team.team_name || team.name}
+                  </option>
+                ))}
+              </select>
+              {teamsLoading && (
+                <p className="text-sm text-gray-500">Loading teams...</p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="approver">Approver</Label>
+              <Input
+                id="approver"
+                value={formData.approver ? (approverInfo?.full_name || formData.approver) : ''}
+                onChange={(e) => handleInputChange('approver', e.target.value)}
+                placeholder="Auto-filled from team lead"
+                readOnly
+                className="bg-gray-50"
+              />
+              <p className="text-xs text-muted-foreground">
+                Automatically set when team is selected
+              </p>
+            </div>
           </div>
 
           {/* Date Range */}
