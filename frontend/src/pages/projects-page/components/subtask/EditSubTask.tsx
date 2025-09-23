@@ -26,7 +26,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
   
   // Fetch current ToDo assignments for this subtask
-  const { data: existingToDos } = useFrappeGetDocList('ToDo', {
+  const { data: existingToDos, mutate: mutateExistingToDos } = useFrappeGetDocList('ToDo', {
     fields: ['name', 'allocated_to'],
     filters: [['reference_type', '=', 'SubTask'], ['reference_name', '=', subtask?.name || '']],
   });
@@ -34,6 +34,8 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
   const [formData, setFormData] = useState({
     subject: '',
     status: 'Open',
+    priority: 'Medium',
+    progress: 0,
     start_date: '',
     end_date: '',
     description: '',
@@ -51,8 +53,10 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
       setFormData({
         subject: subtask.subject || '',
         status: subtask.status || 'Open',
+        priority: subtask.priority || 'Medium',
         start_date: subtask.start_date ? subtask.start_date.split(' ')[0] : '',
         end_date: subtask.end_date ? subtask.end_date.split(' ')[0] : '',
+        progress: subtask.progress || 0,
         description: subtask.description || '',
         assign_to: currentAssignment, // Set current assignment
       });
@@ -60,10 +64,19 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
   }, [subtask, currentAssignment]);
 
   const handleInputChange = (field: string, value: string | number) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setFormData(prev => {
+      const newData = {
+        ...prev,
+        [field]: value
+      };
+      
+      // Auto-set progress to 100% when status is changed to "Completed"
+      if (field === 'status' && value === 'Completed') {
+        newData.progress = 100;
+      }
+      
+      return newData;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -99,6 +112,9 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
       if (subtask.task && subTaskData.status !== subtask.status) {
         await calculateAndUpdateTaskProgress(subtask.task);
       }
+      
+      // Refresh assignment data after changes
+      mutateExistingToDos();
       
       // Show success message
       toast.success("SubTask updated successfully", {
@@ -136,8 +152,10 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
       setFormData({
         subject: subtask.subject || '',
         status: subtask.status || 'Open',
+        priority: subtask.priority || 'Medium',
         start_date: subtask.start_date ? subtask.start_date.split(' ')[0] : '',
         end_date: subtask.end_date ? subtask.end_date.split(' ')[0] : '',
+        progress: subtask.progress || 0,
         description: subtask.description || '',
         assign_to: currentAssignment, // Reset to current assignment
       });
@@ -165,23 +183,39 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
               disabled={isSubmitting}
             />
           </div>
+          <div className="grid grid-cols-2 gap-4">
+            {/* Status */}
+            <div className="space-y-2">
+              <Label htmlFor="status">Status</Label>
+              <select
+                id="status"
+                value={formData.status}
+                onChange={(e) => handleInputChange('status', e.target.value)}
+                disabled={isSubmitting}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              >
+                <option value="Open">Open</option>
+                <option value="Working">Working</option>
+                <option value="Completed">Completed</option>
+              </select>
+            </div>
 
-          {/* Status */}
-          <div className="space-y-2">
-            <Label htmlFor="status">Status</Label>
-            <select
-              id="status"
-              value={formData.status}
-              onChange={(e) => handleInputChange('status', e.target.value)}
-              disabled={isSubmitting}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            >
-              <option value="Open">Open</option>
-              <option value="Working">Working</option>
-              <option value="Completed">Completed</option>
-            </select>
+            {/* Priority */}
+            <div className="space-y-2">
+              <Label htmlFor="priority">Priority</Label>
+              <select
+                id="priority"
+                value={formData.priority}
+                onChange={(e) => handleInputChange('priority', e.target.value)}
+                disabled={isSubmitting}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              >
+                <option value="Low">Low</option>
+                <option value="Medium">Medium</option>
+                <option value="High">High</option>
+              </select>
+            </div>
           </div>
-
           {/* Date Range */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -205,6 +239,20 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
                 disabled={isSubmitting}
               />
             </div>
+          </div>
+
+          {/* Progress */}
+          <div className="space-y-2">
+            <Label htmlFor="progress">Progress (%)</Label>
+            <Input
+              id="progress"
+              type="number"
+              min="0"
+              max="100"
+              value={formData.progress}
+              onChange={(e) => handleInputChange('progress', parseInt(e.target.value) || 0)}
+              placeholder="0"
+              />
           </div>
 
           {/* Description */}

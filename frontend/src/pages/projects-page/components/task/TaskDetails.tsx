@@ -56,9 +56,9 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
     setTooltipContent(null);
   };
 
-  const { data: projectData } = useFrappeGetDocList("Project", {
-    fields: ["project_name"],
-    filters: [["name", "=", projectName]],
+  const { data: projectData, mutate: mutateProjectData } = useFrappeGetDocList('Project', {
+    fields: ['project_name'],
+    filters: [['name', '=', projectName]]
   });
 
   // Hook for updating phase progress when task changes
@@ -68,50 +68,47 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
   const { calculateAndUpdateTaskProgress } = useTaskProgressCalculation();
 
   // Fetch subtasks for this task
-  const {
-    data: taskSubTasks,
-    isLoading: subtasksLoading,
-    mutate: mutateSubTasks,
-  } = useFrappeGetDocList("SubTask", {
-    fields: [
-      "name",
-      "subject",
-      "task",
-      "status",
-      "progress",
-      "start_date",
-      "end_date",
-      "description",
-    ],
-    filters: [["task", "=", task.name]],
-    orderBy: { field: "start_date", order: "asc" },
-    limit: 0, // Get all subtasks
+  const { data: taskSubTasks, isLoading: subtasksLoading, mutate: mutateSubTasks } = useFrappeGetDocList('SubTask', {
+    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description', 'priority'],
+    filters: [['task', '=', task.name]],
+    orderBy: { field: 'start_date', order: 'asc' },
+    limit: 0 // Get all subtasks
   });
 
   // Fetch assignment information for this task
-  const { data: taskAssignment } = useFrappeGetDocList("ToDo", {
-    fields: ["name", "allocated_to", "status"],
-    filters: [
-      ["reference_type", "=", "Task"],
-      ["reference_name", "=", task.name],
-    ],
-    limit: 1,
+  const { data: taskAssignment, mutate: mutateTaskAssignment } = useFrappeGetDocList('ToDo', {
+    fields: ['name', 'allocated_to', 'status'],
+    filters: [['reference_type', '=', 'Task'], ['reference_name', '=', task.name]],
+    limit: 1
+  });
+
+  // Fetch TaskTeam_Approver information for this task
+  const { data: taskTeamApprover, mutate: mutateTaskTeamApprover } = useFrappeGetDocList('TaskTeam_Approver', {
+    fields: ['name', 'task', 'team', 'approver'],
+    filters: [['task', '=', task.name]],
+    limit: 1
+  });
+
+  // Get team info if available
+  const teamInfo = taskTeamApprover?.[0];
+  const { data: teamData, mutate: mutateTeamData } = useFrappeGetDoc('Team', teamInfo?.team || undefined, {
+    fields: ['name', 'team', 'teamlead'],
+    filters: [['name', '=', teamInfo?.team || '']]
+  });
+
+  // Get approver user info if available
+  const { data: approverInfo, mutate: mutateApproverInfo } = useFrappeGetDoc('User', teamInfo?.approver || undefined, {
+    fields: ['name', 'full_name', 'email', 'user_image'],
+    filters: [['email', '=', teamInfo?.approver || '']]
   });
 
   // Get assigned user info if available
-  const assignedUser =
-    taskAssignment && taskAssignment.length > 0
-      ? taskAssignment[0].allocated_to
-      : null;
-  const { data: userInfo } = useFrappeGetDoc(
-    "User",
-    assignedUser || undefined,
-    {
-      fields: ["name", "full_name", "email", "user_image"],
-      filters: [["email", "=", assignedUser]],
-      limit: 1,
-    }
-  );
+  const assignedUser = taskAssignment && taskAssignment.length > 0 ? taskAssignment[0].allocated_to : null;
+  const { data: userInfo, mutate: mutateUserInfo } = useFrappeGetDoc('User', assignedUser || undefined, {
+    fields: ['name', 'full_name', 'email', 'user_image'],
+    filters: [['email', '=', assignedUser]],
+    limit:1
+  });
   const formatDate = (dateString?: string | null) => {
     if (!dateString) return "N/A";
     return new Date(dateString).toLocaleDateString();
@@ -159,6 +156,14 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
   };
 
   const handleEditSuccess = () => {
+    // Refresh all data after edit
+    mutateTaskAssignment();
+    mutateTaskTeamApprover();
+    mutateTeamData();
+    mutateApproverInfo();
+    mutateUserInfo();
+    mutateProjectData();
+    
     if (onTaskUpdated) {
       onTaskUpdated();
     }
@@ -403,26 +408,16 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                 <span className="font-medium">{task.status || "Open"}</span>
               </div>
             </div>
-            <div className="flex items-center justify-between py-3">
-              <span className="text-gray-600 font-medium">Priority</span>
-              <div
-                className={`px-3 py-1 rounded-full ${getPriorityColor(
-                  task.priority || "Medium"
-                )}`}
-              >
-                <span className="font-medium">{task.priority || "Medium"}</span>
+            {teamInfo?.team && (
+              <div className="flex items-center justify-between py-3">
+                <span className="text-gray-600 font-medium">Team</span>
+                <span className="font-medium">{teamData?.team || teamInfo.team}</span>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="space-y-4">
-            <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Subtasks Count</span>
-              <span className="text-gray-900 font-semibold">
-                {taskSubTasks?.length || 0}
-              </span>
-            </div>
-            <div className="flex items-center justify-between py-3 border-b border-gray-100">
+            <div className="flex items-center justify-between py-3 border-b border-gray-100"> 
               <span className="text-gray-600 font-medium">Duration</span>
               <span className="text-gray-900 font-semibold">
                 {task.exp_start_date && task.exp_end_date
@@ -434,18 +429,26 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                   : "N/A"}
               </span>
             </div>
-            <div className="flex items-center justify-between py-3">
-              <span className="text-gray-600 font-medium">Assigned To</span>
-              {taskAssignment && taskAssignment.length > 0 ? (
-                <div>
-                  <p className="text-lg font-bold text-gray-900">
-                    {userInfo?.full_name || assignedUser}
-                  </p>
-                </div>
-              ) : (
-                <p className="text-lg font-bold text-gray-900">Unassigned</p>
-              )}
+            <div className="flex items-center justify-between py-3 border-b border-gray-100">
+              <span className="text-gray-600 font-medium">Priority</span>
+              <div className={`px-3 py-1 rounded-full ${getPriorityColor(task.priority || 'Medium')}`}>
+                <span className="font-medium">{task.priority || 'Medium'}</span>
+              </div>
             </div>
+            {teamInfo?.team && (
+              <div className="flex items-center justify-between py-3">
+                <span className="text-gray-600 font-medium">Approver By</span>
+                {teamInfo?.approver ? (
+                  <div>
+                    <p className="text-lg font-bold text-gray-900">
+                      Leader - {approverInfo?.full_name || teamInfo.approver}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-lg font-bold text-gray-900">N/A</p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -480,19 +483,13 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
           <div className="border border-gray-200 rounded-lg overflow-hidden">
             {/* Table Header */}
             <div className="bg-gray-50 border-b border-gray-200">
-              <div className="grid grid-cols-12 gap-4 px-6 py-3">
-                <div className="col-span-1 text-sm font-medium text-gray-700">
-                  #
-                </div>
-                <div className="col-span-5 text-sm font-medium text-gray-700">
-                  SubTask
-                </div>
-                <div className="col-span-2 text-sm font-medium text-gray-700 text-center">
-                  Status
-                </div>
-                <div className="col-span-2 text-sm font-medium text-gray-700 text-center">
-                  Assign To
-                </div>
+              <div className="grid grid-cols-[50px_1fr_120px_120px_150px_200px] gap-4 px-6 py-3">
+                <div className="text-sm font-medium text-gray-700">#</div>
+                <div className="text-sm font-medium text-gray-700">SubTask</div>
+                <div className="text-sm font-medium text-gray-700 text-center">Status</div>
+                <div className="text-sm font-medium text-gray-700 text-center">Priority</div>
+                <div className="text-sm font-medium text-gray-700 text-center">Progress</div>
+                <div className="text-sm font-medium text-gray-700 text-center">Assign To</div>
               </div>
             </div>
 
@@ -502,13 +499,13 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                 taskSubTasks.map((subtask: any, index: number) => (
                   <div
                     key={subtask.name}
-                    className="grid grid-cols-12 gap-4 px-6 py-4 hover:bg-gray-50 transition-colors"
+                    className="grid grid-cols-[50px_1fr_120px_120px_150px_200px] gap-4 px-6 py-4 hover:bg-gray-50 transition-colors cursor-pointer"
                     onClick={() => onViewSubTaskDetails?.(subtask)}
                   >
-                    <div className="col-span-1 flex items-center">
+                    <div className="flex items-center">
                       <span className="text-sm text-gray-600">{index + 1}</span>
                     </div>
-                    <div className="col-span-5 flex items-center gap-3">
+                    <div className="flex items-center gap-3">
                       <div className="p-1 bg-green-100 rounded">
                         <span className="text-sm">✅</span>
                       </div>
@@ -521,16 +518,36 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                         </div>
                       </div>
                     </div>
-                    <div className="col-span-2 flex items-center justify-center">
+                    <div className="flex items-center justify-center">
                       <span
                         className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(
-                          subtask.status || "Open"
+                          subtask.status || 'Open'
                         )}`}
                       >
-                        {subtask.status || "Open"}
+                        {subtask.status || 'Open'}
                       </span>
                     </div>
-                    <div className="col-span-2 flex items-center justify-center">
+                    <div className="flex items-center justify-center">
+                      <span
+                        className={`px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(
+                          subtask.priority || 'Medium'
+                        )}`}
+                      >
+                        {subtask.priority || 'Medium'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-center">
+                      <div className="flex items-center gap-2">
+                        <div className="w-12 bg-gray-200 rounded-full h-2">
+                          <div
+                            className="bg-gradient-to-r from-green-500 to-blue-600 h-2 rounded-full"
+                            style={{ width: `${subtask.progress || 0}%` }}
+                          ></div>
+                        </div>
+                        <span className="text-xs text-gray-600 min-w-[30px]">{subtask.progress || 0}%</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-center">
                       <SubTaskAssignment subtask={subtask} />
                     </div>
                   </div>
@@ -549,8 +566,8 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
               )}
 
               {/* Add SubTask Row */}
-              <div className="grid grid-cols-12 gap-4 px-6 py-4 bg-gray-50 border-t border-gray-200">
-                <div className="col-span-12 flex items-center justify-center">
+              <div className="grid grid-cols-[50px_1fr_120px_120px_150px_200px] gap-4 px-6 py-4 bg-gray-50 border-t border-gray-200">
+                <div className="col-span-6 flex items-center justify-center">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -563,8 +580,8 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                 </div>
               </div>
             </div>
-          </div>
-        )}
+           </div>
+         )}
       </div>
 
       {/* Task Files Section */}
