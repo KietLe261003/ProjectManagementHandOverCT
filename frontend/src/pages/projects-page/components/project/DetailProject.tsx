@@ -258,6 +258,21 @@ export function DetailProject({
     }
 
     try {
+      // Find the user record to delete
+      const userRecord = projectUsers.find(
+        (u: any) => u.user === userToRemove
+      );
+      
+      if (!userRecord?.name) {
+        alert("User record not found.");
+        return;
+      }
+
+      // Delete the Project User record
+      await deleteCall({
+        doctype: "Project User",
+        name: userRecord.name,
+      });
 
       // Success - refresh data
       setTimeout(() => refreshProject(), 1000);
@@ -365,7 +380,7 @@ export function DetailProject({
   // Use fullProjectData if available, fallback to project prop
   const currentProject = fullProjectData || project;
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="bg-slate-50">
       {/* Project Header - UAV Style */}
       <div className="bg-gradient-to-r from-slate-800 to-slate-900 text-white shadow-2xl">
         <div className="mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -649,7 +664,7 @@ export function DetailProject({
       </div>
 
       {/* Content - UAV Style Background */}
-      <div className="bg-slate-50 min-h-screen">
+      <div className="bg-slate-50">
         <div className=" mx-auto py-8">
           <div className="space-y-8">
             {activeTab === "overview" && (

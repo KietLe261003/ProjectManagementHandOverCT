@@ -1,14 +1,26 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Calendar, Target, AlertCircle, CheckCircle2, Clock, User, Plus, Edit, Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { CreateSubTask } from '../subtask/CreateSubTask';
-import { useFrappeGetDocList, useFrappeGetDoc } from 'frappe-react-sdk';
-import EditTask from './EditTask';
-import DeleteTask from './DeleteTask';
-import { useProjectProgressUpdate } from '@/hooks/useProjectProgressUpdate';
-import { useTaskProgressCalculation } from '@/services/taskProgressService';
-import { FileAttachments } from '@/components/FileAttachments';
-import { truncateName } from '@/utils/truncateName';
+import React, { useState } from "react";
+import {
+  ArrowLeft,
+  Calendar,
+  Target,
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  User,
+  Plus,
+  Edit,
+  Trash2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { CreateSubTask } from "../subtask/CreateSubTask";
+import { useFrappeGetDocList, useFrappeGetDoc } from "frappe-react-sdk";
+import EditTask from "./EditTask";
+import DeleteTask from "./DeleteTask";
+import { useProjectProgressUpdate } from "@/hooks/useProjectProgressUpdate";
+import { useTaskProgressCalculation } from "@/services/taskProgressService";
+import { FileAttachments } from "@/components/FileAttachments";
+import { truncateName } from "@/utils/truncateName";
+import { DescriptionDisplay } from "@/components";
 
 interface TaskDetailsProps {
   task: any;
@@ -19,15 +31,16 @@ interface TaskDetailsProps {
   onTaskDeleted?: () => void;
 }
 
-export const TaskDetails: React.FC<TaskDetailsProps> = ({ 
-  task, 
-  projectName, 
-  onBack, 
+export const TaskDetails: React.FC<TaskDetailsProps> = ({
+  task,
+  projectName,
+  onBack,
   onViewSubTaskDetails,
   onTaskUpdated,
-  onTaskDeleted
+  onTaskDeleted,
 }) => {
-  const [isCreateSubTaskModalOpen, setIsCreateSubTaskModalOpen] = useState(false);
+  const [isCreateSubTaskModalOpen, setIsCreateSubTaskModalOpen] =
+    useState(false);
   const [isEditTaskOpen, setIsEditTaskOpen] = useState(false);
   const [isDeleteTaskOpen, setIsDeleteTaskOpen] = useState(false);
   const [tooltipContent, setTooltipContent] = useState<string | null>(null);
@@ -50,7 +63,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
 
   // Hook for updating phase progress when task changes
   const { updatePhaseProgressForTask } = useProjectProgressUpdate();
-  
+
   // Hook for updating task progress when subtasks change
   const { calculateAndUpdateTaskProgress } = useTaskProgressCalculation();
 
@@ -97,17 +110,17 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
     limit:1
   });
   const formatDate = (dateString?: string | null) => {
-    if (!dateString) return 'N/A';
+    if (!dateString) return "N/A";
     return new Date(dateString).toLocaleDateString();
   };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case 'Completed':
+      case "Completed":
         return <CheckCircle2 className="h-5 w-5 text-green-600" />;
-      case 'Working':
+      case "Working":
         return <Clock className="h-5 w-5 text-yellow-600" />;
-      case 'Open':
+      case "Open":
         return <AlertCircle className="h-5 w-5 text-blue-600" />;
       default:
         return <AlertCircle className="h-5 w-5 text-gray-400" />;
@@ -116,29 +129,29 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'Completed':
-        return 'bg-green-100 text-green-800 border-green-200';
-      case 'Working':
-        return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-      case 'Open':
-        return 'bg-blue-100 text-blue-800 border-blue-200';
+      case "Completed":
+        return "bg-green-100 text-green-800 border-green-200";
+      case "Working":
+        return "bg-yellow-100 text-yellow-800 border-yellow-200";
+      case "Open":
+        return "bg-blue-100 text-blue-800 border-blue-200";
       default:
-        return 'bg-gray-100 text-gray-800 border-gray-200';
+        return "bg-gray-100 text-gray-800 border-gray-200";
     }
   };
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'Urgent':
-        return 'bg-red-100 text-red-800 border-red-200';
-      case 'High':
-        return 'bg-orange-100 text-orange-800 border-orange-200';
-      case 'Medium':
-        return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-      case 'Low':
-        return 'bg-green-100 text-green-800 border-green-200';
+      case "Urgent":
+        return "bg-red-100 text-red-800 border-red-200";
+      case "High":
+        return "bg-orange-100 text-orange-800 border-orange-200";
+      case "Medium":
+        return "bg-yellow-100 text-yellow-800 border-yellow-200";
+      case "Low":
+        return "bg-green-100 text-green-800 border-green-200";
       default:
-        return 'bg-gray-100 text-gray-800 border-gray-200';
+        return "bg-gray-100 text-gray-800 border-gray-200";
     }
   };
 
@@ -169,31 +182,46 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
 
   // Component riêng cho SubTask Assignment để tránh vi phạm Rules of Hooks
   const SubTaskAssignment: React.FC<{ subtask: any }> = ({ subtask }) => {
-    const { data: assignmentData } = useFrappeGetDocList('ToDo', {
-      fields: ['name', 'allocated_to'],
-      filters: [['reference_type', '=', 'SubTask'], ['reference_name', '=', subtask?.name || '']],
+    const { data: assignmentData } = useFrappeGetDocList("ToDo", {
+      fields: ["name", "allocated_to"],
+      filters: [
+        ["reference_type", "=", "SubTask"],
+        ["reference_name", "=", subtask?.name || ""],
+      ],
     });
     const assignedUser = assignmentData?.[0]?.allocated_to;
-    
+
     // Get user's full name
-    const { data: userInfo } = useFrappeGetDoc('User', assignedUser || undefined, {
-      fields: ['name', 'full_name', 'email'],
-      filters: [['email', '=', assignedUser]],
-    });
-    
+    const { data: userInfo } = useFrappeGetDoc(
+      "User",
+      assignedUser || undefined,
+      {
+        fields: ["name", "full_name", "email"],
+        filters: [["email", "=", assignedUser]],
+      }
+    );
+
     const displayName = userInfo?.full_name || assignedUser;
-    
+
     return (
       <div className="flex items-center gap-2">
         {(() => {
           return assignedUser ? (
-            <span 
+            <span
               className="text-sm text-gray-700 truncate inline-block max-w-full"
-              title={displayName && displayName.length > 15 ? displayName : undefined}
-              onMouseEnter={(e) => displayName && displayName.length > 15 && showTooltip(displayName, e)}
+              title={
+                displayName && displayName.length > 15 ? displayName : undefined
+              }
+              onMouseEnter={(e) =>
+                displayName &&
+                displayName.length > 15 &&
+                showTooltip(displayName, e)
+              }
               onMouseLeave={hideTooltip}
             >
-              {displayName && displayName.length > 15 ? `${displayName.substring(0, 15)}...` : displayName}
+              {displayName && displayName.length > 15
+                ? `${displayName.substring(0, 15)}...`
+                : displayName}
             </span>
           ) : (
             <span className="text-xs text-gray-400">Unassigned</span>
@@ -216,7 +244,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
           <ArrowLeft className="h-4 w-4" />
           Back to Tasks
         </Button>
-        
+
         {/* Edit and Delete Buttons */}
         <div className="flex items-center gap-2">
           <Button
@@ -249,25 +277,29 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                 <span className="text-xl">📝</span>
               </div>
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">{truncateName(task.subject,70)}</h1>
+                <h1 className="text-2xl font-bold text-gray-900">
+                  {truncateName(task.subject, 70)}
+                </h1>
                 <p className="text-sm text-gray-600">Task Details</p>
               </div>
             </div>
-            
-            {task.description && (
-              <div className="text-gray-700 leading-relaxed">
-                {task.description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ')}
-              </div>
-            )}
           </div>
 
           <div className="flex items-center gap-3">
-            <div className={`flex items-center gap-2 px-4 py-2 rounded-full border ${getStatusColor(task.status || 'Open')}`}>
-              {getStatusIcon(task.status || 'Open')}
-              <span className="font-medium">{task.status || 'Open'}</span>
+            <div
+              className={`flex items-center gap-2 px-4 py-2 rounded-full border ${getStatusColor(
+                task.status || "Open"
+              )}`}
+            >
+              {getStatusIcon(task.status || "Open")}
+              <span className="font-medium">{task.status || "Open"}</span>
             </div>
             {task.priority && (
-              <div className={`px-3 py-1 rounded-full border ${getPriorityColor(task.priority)}`}>
+              <div
+                className={`px-3 py-1 rounded-full border ${getPriorityColor(
+                  task.priority
+                )}`}
+              >
                 <span className="text-sm font-medium">{task.priority}</span>
               </div>
             )}
@@ -277,8 +309,12 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
         {/* Progress Bar */}
         <div className="mt-6">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-sm font-medium text-gray-700">Task Progress</span>
-            <span className="text-lg font-bold text-orange-600">{task.progress || 0}%</span>
+            <span className="text-sm font-medium text-gray-700">
+              Task Progress
+            </span>
+            <span className="text-lg font-bold text-orange-600">
+              {task.progress || 0}%
+            </span>
           </div>
           <div className="w-full bg-gray-200 rounded-full h-3">
             <div
@@ -288,7 +324,6 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
           </div>
         </div>
       </div>
-
       {/* Key Information Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-blue-50 border border-blue-200 rounded-xl p-6">
@@ -297,8 +332,12 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
               <Calendar className="h-6 w-6 text-blue-600" />
             </div>
             <div>
-              <p className="text-sm font-medium text-blue-600 uppercase tracking-wide">Start Date</p>
-              <p className="text-lg font-bold text-gray-900">{formatDate(task.exp_start_date)}</p>
+              <p className="text-sm font-medium text-blue-600 uppercase tracking-wide">
+                Start Date
+              </p>
+              <p className="text-lg font-bold text-gray-900">
+                {formatDate(task.exp_start_date)}
+              </p>
             </div>
           </div>
         </div>
@@ -309,8 +348,12 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
               <Target className="h-6 w-6 text-purple-600" />
             </div>
             <div>
-              <p className="text-sm font-medium text-purple-600 uppercase tracking-wide">End Date</p>
-              <p className="text-lg font-bold text-gray-900">{formatDate(task.exp_end_date)}</p>
+              <p className="text-sm font-medium text-purple-600 uppercase tracking-wide">
+                End Date
+              </p>
+              <p className="text-lg font-bold text-gray-900">
+                {formatDate(task.exp_end_date)}
+              </p>
             </div>
           </div>
         </div>
@@ -321,7 +364,9 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
               <User className="h-6 w-6 text-green-600" />
             </div>
             <div className="flex-1">
-              <p className="text-sm font-medium text-green-600 uppercase tracking-wide">Assigned To</p>
+              <p className="text-sm font-medium text-green-600 uppercase tracking-wide">
+                Assigned To
+              </p>
               {taskAssignment && taskAssignment.length > 0 ? (
                 <div>
                   <p className="text-lg font-bold text-gray-900">
@@ -341,18 +386,26 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
 
       {/* Task Information */}
       <div className="bg-white border border-gray-200 rounded-xl p-6">
-        <h3 className="text-xl font-semibold text-gray-900 mb-6">Task Information</h3>
+        <h3 className="text-xl font-semibold text-gray-900 mb-6">
+          Task Information
+        </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
               <span className="text-gray-600 font-medium">Project Name</span>
-              <span className="text-gray-900 font-semibold">{projectData?.[0]?.project_name || projectName}</span>
+              <span className="text-gray-900 font-semibold">
+                {projectData?.[0]?.project_name || projectName}
+              </span>
             </div>
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
               <span className="text-gray-600 font-medium">Status</span>
-              <div className={`flex items-center gap-2 px-3 py-1 rounded-full ${getStatusColor(task.status || 'Open')}`}>
-                {getStatusIcon(task.status || 'Open')}
-                <span className="font-medium">{task.status || 'Open'}</span>
+              <div
+                className={`flex items-center gap-2 px-3 py-1 rounded-full ${getStatusColor(
+                  task.status || "Open"
+                )}`}
+              >
+                {getStatusIcon(task.status || "Open")}
+                <span className="font-medium">{task.status || "Open"}</span>
               </div>
             </div>
             {teamInfo?.team && (
@@ -369,10 +422,11 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
               <span className="text-gray-900 font-semibold">
                 {task.exp_start_date && task.exp_end_date
                   ? `${Math.ceil(
-                      (new Date(task.exp_end_date).getTime() - new Date(task.exp_start_date).getTime()) /
+                      (new Date(task.exp_end_date).getTime() -
+                        new Date(task.exp_start_date).getTime()) /
                         (1000 * 60 * 60 * 24)
                     )} days`
-                  : 'N/A'}
+                  : "N/A"}
               </span>
             </div>
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
@@ -398,14 +452,21 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
           </div>
         </div>
       </div>
+      {task.description && (
+        <DescriptionDisplay
+          description={task.description
+            .replace(/<[^>]*>/g, "")
+            .replace(/&nbsp;/g, " ")}
+        />
+      )}
 
       {/* SubTasks */}
       <div className="bg-white border border-gray-200 rounded-xl p-6">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-semibold text-gray-900">SubTasks</h3>
-          <Button 
-              onClick={() => setIsCreateSubTaskModalOpen(true)}
-              className="flex items-center gap-2"
+          <Button
+            onClick={() => setIsCreateSubTaskModalOpen(true)}
+            className="flex items-center gap-2"
           >
             <Plus className="h-4 w-4" />
             Add SubTask
@@ -449,8 +510,12 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
                         <span className="text-sm">✅</span>
                       </div>
                       <div>
-                        <div className="font-medium text-gray-900">{truncateName(subtask.subject || subtask.name, 50)}</div>
-                        <div className="text-sm text-gray-500">{truncateName(subtask.name, 30)}</div>
+                        <div className="font-medium text-gray-900">
+                          {truncateName(subtask.subject || subtask.name, 50)}
+                        </div>
+                        <div className="text-sm text-gray-500">
+                          {truncateName(subtask.name, 30)}
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center justify-center">
@@ -490,8 +555,13 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
               ) : (
                 <div className="px-6 py-8 text-center text-gray-500">
                   <div className="text-4xl mb-2">✅</div>
-                  <div className="text-lg font-medium mb-1">No subtasks yet</div>
-                  <div className="text-sm">Click "Add SubTask" to create the first subtask for this task</div>
+                  <div className="text-lg font-medium mb-1">
+                    No subtasks yet
+                  </div>
+                  <div className="text-sm">
+                    Click "Add SubTask" to create the first subtask for this
+                    task
+                  </div>
                 </div>
               )}
 
@@ -532,11 +602,11 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
         parentTask={task.name}
         onSuccess={async () => {
           mutateSubTasks(); // Refresh subtasks data
-          
+
           // Recalculate task progress based on subtasks
           setTimeout(async () => {
             await calculateAndUpdateTaskProgress(task.name);
-            
+
             // Then update phase progress
             setTimeout(async () => {
               await updatePhaseProgressForTask(task.name, projectName);

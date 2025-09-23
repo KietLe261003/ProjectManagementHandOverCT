@@ -16,6 +16,7 @@ import EditSubTask from "./EditSubTask";
 import DeleteSubTask from "./DeleteSubTask";
 import { FileAttachments } from "@/components/FileAttachments";
 import { truncateName } from "@/utils/truncateName";
+import { DescriptionDisplay } from "@/components";
 
 interface SubTaskDetailsProps {
   subtask: any;
@@ -336,16 +337,11 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
 
       {/* Description Section */}
       {currentSubTask.description && (
-        <div className="bg-white border border-gray-200 rounded-xl p-6">
-          <h3 className="text-xl font-semibold text-gray-900 mb-4">
-            Description
-          </h3>
-          <div className="prose max-w-none">
-            <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
-              {currentSubTask.description}
-            </p>
-          </div>
-        </div>
+        <DescriptionDisplay
+          description={currentSubTask.description}
+          label="Description"
+          placeholder="No description available"
+        />
       )}
       {/* SubTask Files Section */}
       <FileAttachments
