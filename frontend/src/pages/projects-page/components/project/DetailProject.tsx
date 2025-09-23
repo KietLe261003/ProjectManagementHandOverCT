@@ -29,6 +29,7 @@ import EditProject from "./EditProject";
 import DeleteProject from "./DeleteProject";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
 import { useUserRoles } from "@/hooks/useUserRoles";
+import CommentList from "@/components/CommentList";
 // import { useProjectProgressUpdate } from '@/hooks/useProjectProgressUpdate'
 
 interface DetailProjectProps {
