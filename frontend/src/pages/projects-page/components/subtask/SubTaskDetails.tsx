@@ -106,7 +106,18 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
         return "bg-gray-100 text-gray-800 border-gray-200";
     }
   };
-
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case 'High':
+        return 'bg-orange-100 text-orange-800 border-orange-200';
+      case 'Medium':
+        return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+      case 'Low':
+        return 'bg-green-100 text-green-800 border-green-200';
+      default:
+        return 'bg-gray-100 text-gray-800 border-gray-200';
+    }
+  };
   const handleEditSuccess = async () => {
     // Refresh tất cả data sau khi edit
     try {
@@ -189,7 +200,7 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
     }
     onBack(); // Navigate back after deletion
   };
-
+  console.log('SubTask Priority subtask:', subtask.priority);
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -255,6 +266,18 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
             </div>
           </div>
         </div>
+        <div className="mt-6">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-medium text-gray-700">Subtask Progress</span>
+            <span className="text-lg font-bold text-orange-600">{subtask.progress || 0}%</span>
+          </div>
+          <div className="w-full bg-gray-200 rounded-full h-3">
+            <div
+              className="bg-gradient-to-r from-orange-500 to-yellow-600 h-3 rounded-full transition-all duration-500"
+              style={{ width: `${subtask.progress || 0}%` }}
+            ></div>
+          </div>
+        </div>
       </div>
       {/* SubTask Information */}
       <div className="bg-white border border-gray-200 rounded-xl p-6">
@@ -285,7 +308,7 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
                 {getStatusIcon(currentSubTask.status || "Open")}
                 <span className="font-medium">{currentSubTask.status || "Open"}</span>
               </div>
-            </div>
+            </div>           
           </div>
 
           <div className="space-y-4">
@@ -301,20 +324,11 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
                 {formatDate(currentSubTask.end_date)}
               </span>
             </div>
-            <div className="flex items-center justify-between py-3 border-t border-gray-100">
-              <span className="text-gray-600 font-medium flex items-center gap-2">
-                <User className="h-4 w-4" />
-                Assigned To
-              </span>
-              <span className="text-gray-900 font-semibold">
-                {assignedUser ? (
-                  <div className="flex items-center gap-2">
-                    <span>{userInfo?.full_name || assignedUser}</span>
-                  </div>
-                ) : (
-                  <span className="text-gray-400">Not assigned</span>
-                )}
-              </span>
+            <div className="flex items-center justify-between py-3">
+              <span className="text-gray-600 font-medium">Priority</span>
+              <div className={`px-3 py-1 rounded-full ${getPriorityColor(subtask.priority || 'Medium')}`}>
+                <span className="font-medium">{subtask.priority || 'Medium'}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -362,3 +376,4 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
     </div>
   );
 };
+ 

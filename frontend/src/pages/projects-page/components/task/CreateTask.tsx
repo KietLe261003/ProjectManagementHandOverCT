@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useCreatePhaseTask } from '@/services/phaseTaskService';
 import { useProjectUsers } from '@/services/projectUsersService';
-import { useFrappeGetDoc, useFrappeGetDocList } from 'frappe-react-sdk';
+import { useFrappeGetDoc, useFrappeGetDocList, useFrappeCreateDoc } from 'frappe-react-sdk';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -42,7 +42,9 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
     exp_start_date: '',
     exp_end_date: '',
     assign_to: '',
-    selectedPhase: phaseId || '' // Use passed phaseId or empty for selection
+    selectedPhase: phaseId || '', // Use passed phaseId or empty for selection
+    team: '',
+    approver: ''
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -51,11 +53,38 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
 
   const { createTaskWithPhase, isLoading } = useCreatePhaseTask();
   
+  // Hook to create TaskTeam_Approver
+  const { createDoc: createTaskTeamApprover } = useFrappeCreateDoc();
+  
   // Fetch project users for assignment dropdown
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
   
+  // Fetch teams for team selection
+  const { data: teams, isLoading: teamsLoading, mutate: mutateTeams } = useFrappeGetDocList('Team', {
+    fields: ['name', 'team', 'teamlead'],
+    orderBy: { field: 'team', order: 'asc' }
+  });
+
+  // Fetch approver user info if available
+  const { data: approverInfo, mutate: mutateApproverInfo } = useFrappeGetDoc('User', formData.approver || undefined, {
+    fields: ['name', 'full_name', 'email'],
+  });
+
   // Fetch project data to validate dates
-  const { data: projectData } = useFrappeGetDoc('Project', projectName);
+  const { data: projectData, mutate: mutateProjectData } = useFrappeGetDoc('Project', projectName);
+
+  // Create a comprehensive mutate function for all data
+  const mutateAllData = async () => {
+    try {
+      await Promise.all([
+        mutateTeams(),
+        mutateProjectData(),
+        formData.approver ? mutateApproverInfo() : Promise.resolve()
+      ]);
+    } catch (error) {
+      console.error('Error refreshing data:', error);
+    }
+  };
 
   // Fetch project phases for selection
   const { data: projectPhases, isLoading: phasesLoading, mutate: mutatePhases } = useFrappeGetDocList('project_phase', {
@@ -77,6 +106,22 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
         ...prev,
         [field]: ''
       }));
+    }
+  };
+
+  // Special handler for team selection with auto-approver population
+  const handleTeamChange = async (teamName: string) => {
+    const selectedTeam = teams?.find(team => team.name === teamName);
+    
+    setFormData(prev => ({
+      ...prev,
+      team: teamName,
+      approver: selectedTeam?.teamlead || ''
+    }));
+
+    // Refresh approver info if available
+    if (selectedTeam?.teamlead) {
+      setTimeout(() => mutateApproverInfo(), 100);
     }
   };
 
@@ -148,15 +193,36 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
       // Use the service to create task with optional phase
       const result = await createTaskWithPhase(taskData);
 
+      // Create TaskTeam_Approver record if team is selected
+      if (formData.team && formData.approver && result.task) {
+        try {
+          await createTaskTeamApprover('TaskTeam_Approver', {
+            task: result.task.name,
+            team: formData.team,
+            approver: formData.approver
+          });
+        } catch (teamApproverError) {
+          console.error('Error creating TaskTeam_Approver:', teamApproverError);
+          // Don't fail the whole operation if this fails
+        }
+      }
+
       // Show success message with assignment info
       let successMessage = `Task "${formData.subject}" has been created successfully.`;
       if (result.todo && formData.assign_to) {
         successMessage += ` Task has been assigned to ${formData.assign_to}.`;
       }
+      if (formData.team) {
+        const approverDisplayName = approverInfo?.full_name || formData.approver;
+        successMessage += ` Team "${formData.team}" has been assigned with approver "${approverDisplayName}".`;
+      }
       
       toast.success("Task created successfully", {
         description: successMessage,
       });
+
+      // Refresh all data after successful creation
+      await mutateAllData();
 
       // Reset form
       setFormData({
@@ -170,7 +236,9 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
         exp_start_date: '',
         exp_end_date: '',
         assign_to: '',
-        selectedPhase: ''
+        selectedPhase: '',
+        team: '',
+        approver: ''
       });
       setErrors({});
       
@@ -223,7 +291,9 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
       exp_start_date: '',
       exp_end_date: '',
       assign_to: '',
-      selectedPhase: ''
+      selectedPhase: '',
+      team: '',
+      approver: ''
     });
     setErrors({});
     onClose();
@@ -378,6 +448,41 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
                   💡 Phase is pre-selected from current view
                 </p>
               )}
+            </div>
+            {/* Team and Approver Fields */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className='flex flex-col gap-4'>
+                <Label htmlFor="team">Team</Label>
+                <select
+                  id="team"
+                  value={formData.team}
+                  onChange={(e) => handleTeamChange(e.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  disabled={teamsLoading}
+                >
+                  <option value="">Select team (Optional)</option>
+                  {teams?.map((team: any) => (
+                    <option key={team.name} value={team.name}>
+                      {team.team_name || team.name}
+                    </option>
+                  ))}
+                </select>
+                {teamsLoading && (
+                  <p className="text-sm text-gray-500">Loading teams...</p>
+                )}
+              </div>
+
+              <div className='flex flex-col gap-4'>
+                <Label htmlFor="approver">Approver</Label>
+                <Input
+                  id="approver"
+                  value={formData.approver ? (approverInfo?.full_name || formData.approver) : ''}
+                  onChange={(e) => handleInputChange('approver', e.target.value)}
+                  placeholder="Auto-filled from team lead"
+                  readOnly
+                  className="bg-gray-50"
+                />
+              </div>
             </div>
 
             {/* Date Fields */}

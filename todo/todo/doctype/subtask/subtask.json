@@ -14,7 +14,8 @@
   "end_date",
   "detail_section",
   "description",
-  "assigned_to"
+  "assigned_to",
+  "priority"
  ],
  "fields": [
   {
@@ -66,7 +67,14 @@
    "fieldtype": "Link",
    "label": "Assigned To",
    "options": "User"
-  }
+  },
+  {
+  "fieldname": "priority",
+  "fieldtype": "Select",
+  "label": "Priority",
+  "options": "Low\nMedium\nHigh",
+  "reqd": 0
+ }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
