@@ -205,7 +205,7 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         description: cleanDescription,
         assign_to: currentAssignment,
         team: currentTaskTeam?.team || '',
-        approver: currentTaskTeam?.approver || ''
+        approver: currentTaskTeam?.approver || '',
         selectedPhase: currentTaskPhase, // Use currentTaskPhase instead
       });
     }
@@ -472,7 +472,7 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         description: cleanDescription,
         assign_to: currentAssignment,
         team: currentTaskTeam?.team || '',
-        approver: currentTaskTeam?.approver || ''
+        approver: currentTaskTeam?.approver || '',
         selectedPhase: currentTaskPhase, // Use currentTaskPhase instead of empty string
       });
     }
