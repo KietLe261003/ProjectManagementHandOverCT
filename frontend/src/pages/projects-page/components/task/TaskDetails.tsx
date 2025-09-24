@@ -454,9 +454,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
       </div>
       {task.description && (
         <DescriptionDisplay
-          description={task.description
-            .replace(/<[^>]*>/g, "")
-            .replace(/&nbsp;/g, " ")}
+          description={task.description}
         />
       )}
 
