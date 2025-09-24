@@ -9,9 +9,9 @@ import {
   AlertTriangle, 
   Calendar,
   BarChart3,
-  Settings,
   ChevronsLeft,
   ChevronsRight,
+  ShoppingCart,
 } from 'lucide-react';
 
 const navigation = [
@@ -19,6 +19,7 @@ const navigation = [
   { name: 'Dự án', href: '/projects', icon: FolderOpen, subtitle: 'Quản lý dự án R&D' },
   { name: 'Công việc', href: '/tasks', icon: CheckSquare, subtitle: 'Quản lý task và tiến độ' },
   { name: 'Tài liệu', href: '/documents', icon: FileText, subtitle: 'Quản lý biểu mẫu và tài liệu' },
+  { name: 'Mua hàng', href: '/purchase', icon: ShoppingCart, subtitle: 'Quản lý quy trình mua sắm' },
   { name: 'Ngân sách', href: '/budget', icon: DollarSign, subtitle: 'Quản lý chi phí và ngân sách' },
   { name: 'Rủi ro', href: '/risk', icon: AlertTriangle, subtitle: 'Quản lý rủi ro dự án' },
   { name: 'Lịch họp', href: '/meetings', icon: Calendar, subtitle: 'Quản lý cuộc họp và gate review' },

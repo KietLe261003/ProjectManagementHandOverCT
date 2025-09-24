@@ -17,6 +17,12 @@ import { MeetingsPage } from './pages/meetings-page'
 import { ReportsPage } from './pages/reports-page'
 import { SettingsPage } from './pages/settings-page'
 import { TimeTrackingPage } from './pages/TimeTrackingPage'
+import { 
+  PurchaseHomePage, 
+  PurchaseRequestListPage, 
+  PurchaseRequestFormPage, 
+  PurchaseRequestDetailPage 
+} from './pages/purchase-page'
 
 const router = createBrowserRouter([
   {
@@ -62,6 +68,27 @@ const router = createBrowserRouter([
       {
         path: "settings",
         element: <SettingsPage />,
+      },
+      // Purchase Module Routes
+      {
+        path: "purchase",
+        element: <PurchaseHomePage />,
+      },
+      {
+        path: "purchase/requests",
+        element: <PurchaseRequestListPage />,
+      },
+      {
+        path: "purchase/request/new",
+        element: <PurchaseRequestFormPage />,
+      },
+      {
+        path: "purchase/request/:id",
+        element: <PurchaseRequestDetailPage />,
+      },
+      {
+        path: "purchase/request/:id/edit",
+        element: <PurchaseRequestFormPage />,
       },
       // Legacy routes for backward compatibility
       {

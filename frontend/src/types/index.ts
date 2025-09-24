@@ -1,3 +1,6 @@
+// Export Purchase types
+export * from './Purchase';
+
 export interface Project {
   name: string;
   project_name: string;
