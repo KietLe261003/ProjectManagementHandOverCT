@@ -5,7 +5,6 @@ import {
   Users,
   Edit,
   BookOpen,
-  BarChart3,
 } from "lucide-react";
 import {
   useFrappeGetDoc,
@@ -850,6 +849,7 @@ export function DetailProject({
                       refreshProject();
                     }}
                   />
+                <CommentList referenceDoctype="project_phase" referenceName={selectedPhase.name} />
                 </div>
               </div>
             )}
@@ -877,6 +877,7 @@ export function DetailProject({
                       setSelectedTask(null);
                     }}
                   />
+                <CommentList referenceDoctype="Task" referenceName={selectedTask.name} />
                 </div>
               </div>
             )}
@@ -905,6 +906,7 @@ export function DetailProject({
                       setSelectedSubTask(null);
                     }}
                   />
+                <CommentList referenceDoctype="SubTask" referenceName={selectedTask.name} />
                 </div>
               </div>
             )}

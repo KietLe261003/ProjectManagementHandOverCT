@@ -278,7 +278,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
               </div>
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">
-                  {truncateName(task.subject, 70)}
+                  {truncateName(task.subject, 100)}
                 </h1>
                 <p className="text-sm text-gray-600">Task Details</p>
               </div>
