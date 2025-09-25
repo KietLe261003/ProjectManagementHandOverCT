@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Truck, ExternalLink, Calendar, User, Package, AlertCircle, CheckCircle, Clock } from 'lucide-react';
+import { Truck, Calendar, User, Package, AlertCircle, CheckCircle, Clock, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { LocalOrder } from '@/types/erpnext';
 
@@ -306,8 +306,8 @@ export function DeliveryNoteList({ order }: DeliveryNoteListProps) {
                       variant="outline"
                       size="sm"
                     >
-                      <ExternalLink className="w-4 h-4 mr-2" />
-                      Xem trong ERPNext
+                      <Eye className="w-4 h-4 mr-2" />
+                      View
                     </Button>
                   </div>
                 </div>
