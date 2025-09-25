@@ -5,7 +5,6 @@ import {
   Users,
   Edit,
   BookOpen,
-  ShoppingCart,
 } from "lucide-react";
 import {
   useFrappeGetDoc,
