@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { 
   FileText, Users, FolderOpen, CheckSquare, 
-  User, ChevronDown, ChevronUp, Image, ExternalLink
+  User, ChevronDown, ChevronUp, Image, ExternalLink, Folder 
 } from 'lucide-react';
 import { useFrappeGetDocList, useFrappeAuth, useFrappeGetDoc } from 'frappe-react-sdk';
 import { FileAttachments } from '@/components/FileAttachments';
@@ -21,13 +21,15 @@ import {
   SearchAndFilters,
   SummaryStatistics
 } from './components';
-
+import { FormsDialog } from './components/FileTemplateDialog';
 interface FileAttachment {
   name: string;
   file_name: string;
   file_url: string;
   file_size: number;
   is_private: number;
+  folder: string;
+  is_folder: number;
   attached_to_doctype: string;
   attached_to_name: string;
   creation: string;
@@ -637,26 +639,37 @@ export const DocumentsPage: React.FC = () => {
     <div className="p-6 space-y-4">
       {/* Header */}
       <div>
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Quản lý Tài liệu</h1>
-          {currentUser && currentUser !== 'Guest' && (
-            <div className="mt-2 text-sm text-gray-500">
-              Đăng nhập với tài khoản: <span className="font-medium text-gray-700">{currentUser}</span>
-              <span className={`ml-2 inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                currentUserRole === 'project-manager' 
-                  ? 'bg-red-100 text-red-800' 
-                  : currentUserRole === 'team-leader'
-                  ? 'bg-green-100 text-green-800' 
-                  : 'bg-blue-100 text-blue-800'
-              }`}>
-                {currentUserRole === 'project-manager' ? 'Project Manager' : 
-                 currentUserRole === 'team-leader' ? 'Team Leader' : 
-                 'Team Member'}
-              </span>
-            </div>
-          )}
+        <div className="flex items-center justify-between">
+          {/* Bên trái: Tiêu đề + User */}
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">Quản lý Tài liệu</h1>
+            {currentUser && currentUser !== "Guest" && (
+              <div className="mt-2 text-sm text-gray-500">
+                Đăng nhập với tài khoản:{" "}
+                <span className="font-medium text-gray-700">{currentUser}</span>
+                <span
+                  className={`ml-2 inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                    currentUserRole === "project-manager"
+                      ? "bg-red-100 text-red-800"
+                      : currentUserRole === "team-leader"
+                      ? "bg-green-100 text-green-800"
+                      : "bg-blue-100 text-blue-800"
+                  }`}
+                >
+                  {currentUserRole === "project-manager"
+                    ? "Project Manager"
+                    : currentUserRole === "team-leader"
+                    ? "Team Leader"
+                    : "Team Member"}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Bên phải: Nút mở dialog */}
+          <FormsDialog />
         </div>
-        
+
         {/* Tab Navigation - only show when no breadcrumbs (i.e., at top level) */}
         {breadcrumbs.length === 0 && (
           <div className="mt-4 border-b border-gray-200">

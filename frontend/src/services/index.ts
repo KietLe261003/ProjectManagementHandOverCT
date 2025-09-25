@@ -16,6 +16,7 @@ export * from './authService';
 export * from './userAssignedTaskService';
 export * from './teamTaskService';
 export * from './alternativeTeamService';
+export * from './pickListService';
 
 // Re-export commonly used hooks
 export {

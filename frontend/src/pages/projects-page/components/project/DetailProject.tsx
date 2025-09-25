@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import type { Project } from "@/types/Projects/Project";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { ProjectTaskManagement } from "../ProjectTaskManagement";
+import { FileAttachments } from "@/components/FileAttachments";
 import { PhaseDetails } from "../phase/PhaseDetails";
 import { TaskDetails } from "../task/TaskDetails";
 import { SubTaskDetails } from "../subtask/SubTaskDetails";
@@ -27,7 +28,8 @@ import EditProject from "./EditProject";
 import DeleteProject from "./DeleteProject";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
 import { useUserRoles } from "@/hooks/useUserRoles";
-import { CommentList } from "@/components";
+import CommentList from "@/components/CommentList";
+import { ProjectMaterialRequestForm } from "@/components/ProjectMaterialRequestForm";
 // import { useProjectProgressUpdate } from '@/hooks/useProjectProgressUpdate'
 
 interface DetailProjectProps {
@@ -65,6 +67,9 @@ export function DetailProject({
   // Edit and Delete project states
   const [showEditProjectDialog, setShowEditProjectDialog] = useState(false);
   const [showDeleteProjectDialog, setShowDeleteProjectDialog] = useState(false);
+  
+  // Material Request states
+  const [showMaterialRequestForm, setShowMaterialRequestForm] = useState(false);
 
   // Reset form states when edit owner dialog closes
   useEffect(() => {
@@ -85,6 +90,7 @@ export function DetailProject({
       setShowEditOwnerDialog(false);
       setShowEditProjectDialog(false);
       setShowDeleteProjectDialog(false);
+      setShowMaterialRequestForm(false);
       // editOwnerForm.reset(); // This will be called after form initialization
     }
   }, [project?.name]);
@@ -109,7 +115,6 @@ export function DetailProject({
     data: ownerData,
     error: ownerError,
     isLoading: ownerLoading,
-    mutate: refreshOwnerData,
   } = useFrappeGetDoc(
     "User",
     project?.owner || "",
@@ -155,7 +160,20 @@ export function DetailProject({
 
     return false;
   };
-
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case 'Urgent':
+        return 'bg-red-100 text-red-800 border-red-200';
+      case 'High':
+        return 'bg-orange-100 text-orange-800 border-orange-200';
+      case 'Medium':
+        return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+      case 'Low':
+        return 'bg-green-100 text-green-800 border-green-200';
+      default:
+        return 'bg-gray-100 text-gray-800 border-gray-200';
+    }
+  };
   // Fetch task data for refresh after update
   const { data: taskData, mutate: refreshTask } = useFrappeGetDoc(
     "Task",
@@ -244,6 +262,21 @@ export function DetailProject({
     }
 
     try {
+      // Find the user record to delete
+      const userRecord = projectUsers.find(
+        (u: any) => u.user === userToRemove
+      );
+      
+      if (!userRecord?.name) {
+        alert("User record not found.");
+        return;
+      }
+
+      // Delete the Project User record
+      await deleteCall({
+        doctype: "Project User",
+        name: userRecord.name,
+      });
 
       // Success - refresh data
       setTimeout(() => refreshProject(), 1000);
@@ -331,7 +364,6 @@ export function DetailProject({
   // Handle edit success
   const handleEditSuccess = () => {
     refreshProject(); // Refresh current project data
-    refreshOwnerData(); // Refresh owner data
 
     // Also refresh the projects list in parent component if needed
     // This will help update any cached data throughout the app
@@ -352,7 +384,7 @@ export function DetailProject({
   // Use fullProjectData if available, fallback to project prop
   const currentProject = fullProjectData || project;
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="bg-slate-50">
       {/* Project Header - UAV Style */}
       <div className="bg-gradient-to-r from-slate-800 to-slate-900 text-white shadow-2xl">
         <div className="mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -415,6 +447,15 @@ export function DetailProject({
               </div>
             </div>
             <div className="flex items-center space-x-3">
+              {/* <Button
+                variant="outline"
+                size="lg"
+                onClick={() => setShowMaterialRequestForm(true)}
+                className="bg-emerald-500/20 border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/30 backdrop-blur-sm"
+              >
+                <ShoppingCart className="h-5 w-5 mr-2" />
+                Tạo Đơn Mua Hàng
+              </Button> */}
               <Button
                 variant="outline"
                 size="lg"
@@ -636,184 +677,118 @@ export function DetailProject({
       </div>
 
       {/* Content - UAV Style Background */}
-      <div className="bg-slate-50 min-h-screen">
+      <div className="bg-slate-50">
         <div className=" mx-auto py-8">
           <div className="space-y-8">
             {activeTab === "overview" && (
               <div className="space-y-8">
                 {/* Main Content - Single Column Layout */}
                 <div className="space-y-8">
-                  {/* Project Information Card */}
-                  <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+                {/* Description Card */}
+                {(currentProject.description ||
+                  currentProject.project_description ||
+                  currentProject.notes) && (
+                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-2">
                     <div className="px-8 py-6 border-b border-slate-200">
-                      <h3 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
-                        <div className="h-10 w-10 bg-slate-100 rounded-lg flex items-center justify-center">
-                          <BookOpen className="h-6 w-6 text-slate-600" />
-                        </div>
-                        Project Information
-                      </h3>
-                    </div>
-                    <div className="p-8 space-y-6">                    
-                      {/* Project Dates */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {currentProject.expected_start_date && (
-                          <div>
-                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                              Start Date
-                            </label>
-                            <div className="flex items-center space-x-3 p-4 bg-emerald-50 rounded-lg border border-emerald-200">
-                              <div className="h-8 w-8 bg-emerald-100 rounded-lg flex items-center justify-center">
-                                <Calendar className="w-4 h-4 text-emerald-600" />
-                              </div>
-                              <div>
-                                <p className="font-semibold text-slate-900">
-                                  {formatDate(currentProject.expected_start_date)}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {currentProject.expected_end_date && (
-                          <div>
-                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                              End Date
-                            </label>
-                            <div className="flex items-center space-x-3 p-4 bg-red-50 rounded-lg border border-red-200">
-                              <div className="h-8 w-8 bg-red-100 rounded-lg flex items-center justify-center">
-                                <Calendar className="w-4 h-4 text-red-600" />
-                              </div>
-                              <div>
-                                <p className="font-semibold text-slate-900">
-                                  {formatDate(currentProject.expected_end_date)}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Project Meta Information */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {currentProject.customer && (
-                          <div>
-                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                              Customer
-                            </label>
-                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-                              <p className="text-slate-900 font-medium">
-                                {currentProject.customer}
-                              </p>
-                            </div>
-                          </div>
-                        )}
-                        {currentProject.priority && (
-                          <div>
-                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                              Priority
-                            </label>
-                            <div className="p-3 bg-amber-50 rounded-lg border border-amber-200">
-                              <p className="text-amber-900 font-medium">
-                                {currentProject.priority}
-                              </p>
-                            </div>
-                          </div>
-                        )}
-
-                        {currentProject.team && (
-                          <div>
-                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                              Team
-                            </label>
-                            <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
-                              <p className="text-blue-900 font-medium">
-                                {currentProject.team}
-                              </p>
-                            </div>
-                          </div>
-                        )}
-
-                        {currentProject.company && (
-                          <div>
-                            <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                              Company
-                            </label>
-                            <div className="p-3 bg-green-50 rounded-lg border border-green-200">
-                              <p className="text-green-900 font-medium">
-                                {currentProject.company}
-                              </p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      {/* Description */}
-                      {(currentProject.description || currentProject.project_description || currentProject.notes) && (
-                        <div>
-                          <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                            Description
-                          </label>
-                          <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-                            <p className="text-slate-900 leading-relaxed whitespace-pre-wrap break-words overflow-wrap-anywhere">
-                              {currentProject.description || currentProject.project_description || currentProject.notes}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                      {/* Financial Information - Only if data exists */}
-                      {((Number(currentProject.estimated_costing) > 0) || 
-                        (Number(currentProject.total_sales_amount) > 0) || 
-                        (Number(currentProject.total_costing_amount) > 0) || 
-                        (Number(currentProject.total_billable_amount) > 0)) && (
-                        <div>
-                          <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-                            Financial Overview
-                          </label>
-                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                            {(Number(currentProject.estimated_costing) > 0)  && (
-                              <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
-                                <p className="text-sm text-slate-700 font-medium">
-                                  Estimated Cost
-                                </p>
-                                <p className="text-lg font-bold text-slate-900">
-                                  {formatCurrency(currentProject.estimated_costing)}
-                                </p>
-                              </div>
-                            )}
-                            {(Number(currentProject.total_sales_amount) > 0) && (
-                              <div className="bg-emerald-50 p-4 rounded-lg border border-emerald-200">
-                                <p className="text-sm text-emerald-700 font-medium">
-                                  Total Sales
-                                </p>
-                                <p className="text-lg font-bold text-emerald-900">
-                                  {formatCurrency(currentProject.total_sales_amount)}
-                                </p>
-                              </div>
-                            )}
-                            {(Number(currentProject.total_costing_amount) > 0) && (
-                              <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
-                                <p className="text-sm text-blue-700 font-medium">
-                                  Total Cost
-                                </p>
-                                <p className="text-lg font-bold text-blue-900">
-                                  {formatCurrency(currentProject.total_costing_amount)}
-                                </p>
-                              </div>
-                            )}
-                            {(Number(currentProject.total_billable_amount) > 0) && (
-                              <div className="bg-purple-50 p-4 rounded-lg border border-purple-200">
-                                <p className="text-sm text-purple-700 font-medium">
-                                  Billable Amount
-                                </p>
-                                <p className="text-lg font-bold text-purple-900">
-                                  {formatCurrency(currentProject.total_billable_amount)}
-                                </p>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
+                      <h3 className="text-base font-semibold text-slate-900">Description</h3>
+                      <br />
+                      <p className="text-slate-900 leading-relaxed whitespace-pre-wrap break-words overflow-wrap-anywhere">
+                        {currentProject.description ||
+                          currentProject.project_description ||
+                          currentProject.notes}
+                      </p>
                     </div>
                   </div>
+                )}
+                {/* Project Information Card */}
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+                {/* Header */}
+                <div className="px-8 py-6">
+                   <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-3">
+                    <div className="h-9 w-9 bg-slate-100 rounded-lg flex items-center justify-center">
+                      <BookOpen className="h-5 w-5 text-slate-600" />
+                    </div>
+                    Project Information
+                  </h3>
+                </div>
+                {/* Body */}
+                <div className="px-8 pb-8">
+                  <div className="divide-y divide-slate-200">
+                    {currentProject.expected_start_date && (
+                      <div className="flex justify-between py-3">
+                        <span className="text-sm text-slate-600">Start Date</span>
+                        <span className="text-sm font-medium text-slate-900">
+                          {formatDate(currentProject.expected_start_date)}
+                        </span>
+                      </div>
+                    )}
+
+                    {currentProject.expected_end_date && (
+                      <div className="flex justify-between py-3">
+                        <span className="text-sm text-slate-600">End Date</span>
+                        <span className="text-sm font-medium text-slate-900">
+                          {formatDate(currentProject.expected_end_date)}
+                        </span>
+                      </div>
+                    )}
+
+                    {currentProject.customer && (
+                      <div className="flex justify-between py-3">
+                        <span className="text-sm text-slate-600">Customer</span>
+                        <span className="text-sm font-medium text-slate-900">
+                          {currentProject.customer}
+                        </span>
+                      </div>
+                    )}
+
+                    {currentProject.priority && (
+                      <div className="flex justify-between py-3">
+                        <span className="text-sm text-slate-600">Priority</span>
+                        <span
+                          className={`
+                            inline-flex items-center px-2 py-1 rounded-full text-xs font-medium border
+                            ${getPriorityColor(currentProject.priority)}
+                          `}
+                        >
+                          {currentProject.priority}
+                        </span>
+                      </div>
+                    )}
+
+                    {currentProject.team && (
+                      <div className="flex justify-between py-3">
+                        <span className="text-sm text-slate-600">Team</span>
+                        <span className="text-sm font-medium text-slate-900">
+                          {currentProject.team}
+                        </span>
+                      </div>
+                    )}
+
+                    {currentProject.company && (
+                      <div className="flex justify-between py-3">
+                        <span className="text-sm text-slate-600">Company</span>
+                        <span className="text-sm font-medium text-slate-900">
+                          {currentProject.company}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  </div>
+                 </div>
+
+                {/* Project Documents Section */}
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+                  <div className="px-8 py-6">
+                    <FileAttachments
+                      doctype="Project"
+                      docname={project?.name}
+                      title="Project Documents"
+                      allowUpload={true}
+                      allowDelete={true}
+                      className="mt-0"
+                    />
+                  </div>
+                </div>
                 </div>
                 <CommentList referenceDoctype="Project" referenceName={project.name} />
               </div>
@@ -888,7 +863,7 @@ export function DetailProject({
                       refreshProject();
                     }}
                   />
-                  <CommentList referenceDoctype="project_phase" referenceName={selectedPhase.name} />
+                  <CommentList referenceDoctype="project_phase" referenceName={selectedPhase?.name} />
                 </div>
               </div>
             )}
@@ -916,7 +891,7 @@ export function DetailProject({
                       setSelectedTask(null);
                     }}
                   />
-                  <CommentList referenceDoctype="Task" referenceName={selectedTask.name} />
+                  <CommentList referenceDoctype="Task" referenceName={selectedTask?.name} />
                 </div>
               </div>
             )}
@@ -945,58 +920,10 @@ export function DetailProject({
                       setSelectedSubTask(null);
                     }}
                   />
-                  <CommentList referenceDoctype="SubTask" referenceName={selectedSubTask.name} />
+                  <CommentList referenceDoctype="SubTask" referenceName={selectedSubTask?.name} />
                 </div>
               </div>
             )}
-          </div>
-          
-          {/* Quick Actions Footer */}
-          <div className="mt-12 bg-white rounded-2xl shadow-lg border border-gray-100 p-8">
-            <h4 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-3">
-              <div className="h-8 w-8 bg-indigo-600 rounded-lg flex items-center justify-center">
-                <svg
-                  className="h-5 w-5 text-white"
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-              </div>
-              Quick Actions
-            </h4>
-            <div className="flex gap-4">
-              <Button
-                variant="outline"
-                className="flex-1 h-14 text-base font-semibold bg-gradient-to-r from-green-50 to-emerald-50 hover:from-green-100 hover:to-emerald-100 border-green-300 text-green-700 hover:text-green-800"
-                onClick={() => setActiveTab("tasks")}
-              >
-                <svg
-                  className="w-5 h-5 mr-2"
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                Manage Tasks
-              </Button>
-              <Button
-                variant="outline"
-                className="flex-1 h-14 text-base font-semibold bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 border-blue-300 text-blue-700 hover:text-blue-800"
-                onClick={() => setActiveTab("team")}
-              >
-                <Users className="w-5 h-5 mr-2" />
-                Team Overview
-              </Button>
-            </div>
           </div>
         </div>
       </div>
@@ -1025,6 +952,20 @@ export function DetailProject({
         onClose={() => setShowDeleteProjectDialog(false)}
         onSuccess={handleDeleteSuccess}
       />
+
+      {/* Material Request Form */}
+      {project && (
+        <ProjectMaterialRequestForm
+          project={project}
+          isOpen={showMaterialRequestForm}
+          onClose={() => setShowMaterialRequestForm(false)}
+          onSubmit={(data) => {
+            console.log('Material Request submitted:', data);
+            // Here you can add logic to handle successful submission
+            // e.g., refresh data, show success message, etc.
+          }}
+        />
+      )}
     </div>
   );
 }
