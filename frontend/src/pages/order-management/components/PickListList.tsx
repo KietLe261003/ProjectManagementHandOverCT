@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Package, Eye, ExternalLink, Calendar, User, Truck, AlertCircle, CheckCircle, Clock } from 'lucide-react';
+import { Package, ExternalLink, Calendar, User, Truck, AlertCircle, CheckCircle, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useFrappeGetDoc } from 'frappe-react-sdk';
 import type { LocalOrder } from '@/types/erpnext';
