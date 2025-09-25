@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, Edit, Trash2, Download, Calendar, Package, User, CreditCard, Plus, ChevronDown, FileText, Truck, Wrench, Receipt, ShoppingCart, Clipboard, DollarSign } from 'lucide-react';
 import type { LocalOrder } from '@/types/erpnext';
 import { useDeleteOrder, useOrder, useUpdateOrder } from '@/hooks/useOrderManagement';
+import { useSalesInvoiceId } from '@/hooks/useSalesInvoiceId';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components';
 import { formatCurrency } from '@/utils/formatCurrency';
@@ -9,6 +10,10 @@ import { PickListForm } from './PickListForm';
 import { PickListList } from './PickListList';
 import { DeliveryNoteForm } from './DeliveryNoteForm';
 import { DeliveryNoteList } from './DeliveryNoteList';
+import { SalesInvoiceForm } from './SalesInvoiceForm';
+import { SalesInvoiceList } from './SalesInvoiceList';
+import { PaymentForm } from './PaymentForm';
+import { PaymentList } from './PaymentList';
 
 interface OrderDetailViewProps {
   orderId: string;
@@ -21,11 +26,18 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
   const [showCreateMenu, setShowCreateMenu] = useState(false);
   const [showPickListForm, setShowPickListForm] = useState(false);
   const [showDeliveryNoteForm, setShowDeliveryNoteForm] = useState(false);
+  const [showSalesInvoiceForm, setShowSalesInvoiceForm] = useState(false);
+  const [showPaymentForm, setShowPaymentForm] = useState(false);
   
   const { order, isLoading, error, mutate } = useOrder(orderId);
   const { updateOrder } = useUpdateOrder();
   const { deleteOrder, loading: deleteLoading } = useDeleteOrder();
+  const { salesInvoiceId } = useSalesInvoiceId(order?.erpnext_id);
 
+  // All hooks must be called before any early returns
+  const [forceToBill] = useState(false);
+
+  // Early returns after all hooks
   if (isLoading) {
     return (
       <div className="max-w-6xl mx-auto p-6">
@@ -58,7 +70,7 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
         <div className="bg-red-50 border border-red-200 rounded-lg p-6">
           <h3 className="text-red-800 font-medium mb-2">Lỗi tải dữ liệu</h3>
           <p className="text-red-600 text-sm">
-            {error?.message || 'Không thể tải thông tin đơn hàng'}
+            {(error as any)?.message || 'Không thể tải thông tin đơn hàng'}
           </p>
           <div className="flex gap-3 mt-4">
             <Button onClick={onBack} variant="outline">
@@ -75,7 +87,7 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
   }
 
   const handleStatusUpdate = async (newStatus: LocalOrder['status']) => {
-    if (!order.erpnext_id) return;
+    if (!order?.erpnext_id) return;
     
     setIsUpdatingStatus(true);
     try {
@@ -90,7 +102,7 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
   };
 
   const handleDelete = async () => {
-    if (!order.erpnext_id) return;
+    if (!order?.erpnext_id) return;
     
     if (window.confirm(`Bạn có chắc chắn muốn xóa đơn hàng ${order.id}?`)) {
       try {
@@ -108,7 +120,9 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
       'draft': ['confirmed'],
       'confirmed': ['producing', 'draft'],
       'producing': ['delivered', 'confirmed'],
-      'delivered': []
+      'delivered': ['to-bill'],
+      'to-bill': ['payment'],
+      'payment': []
     };
     return statusFlow[currentStatus] || [];
   };
@@ -118,13 +132,111 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
       'draft': 'Nháp',
       'confirmed': 'Đã xác nhận',
       'producing': 'Đang sản xuất',
-      'delivered': 'Đã giao'
+      'delivered': 'Đã giao',
+      'to-bill': 'Chờ xuất hóa đơn',
+      'payment': 'Thanh toán'
     };
     return statusNames[status] || status;
   };
 
+  // Check if order has both Pick Lists and Delivery Notes
+  const hasPickLists = () => {
+    // This would check if there are any pick lists for this order
+    // For now, we'll check if there's any data in the PickListList component
+    // You can implement this based on your actual data structure
+    return false; // Set to false for now, will be true when actual data exists
+  };
+
+  const hasDeliveryNotes = () => {
+    // This would check if there are any delivery notes for this order
+    // For now, we'll check if there's any data in the DeliveryNoteList component
+    // You can implement this based on your actual data structure
+    return false; // Set to false for now, will be true when actual data exists
+  };
+
+  const hasSalesInvoices = () => {
+    // Check if we have a valid sales invoice ID
+    return salesInvoiceId !== null && salesInvoiceId !== undefined;
+  };
+
+
+
+  // Early returns should come after all hooks
+  if (isLoading) {
+    return (
+      <div className="max-w-6xl mx-auto p-6">
+        <div className="bg-white rounded-lg border border-gray-200">
+          <div className="animate-pulse p-6 space-y-6">
+            <div className="flex justify-between items-start">
+              <div className="space-y-3 flex-1">
+                <div className="h-8 bg-gray-200 rounded w-1/3"></div>
+                <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+              </div>
+              <div className="h-6 bg-gray-200 rounded w-20"></div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+                  <div className="h-6 bg-gray-200 rounded"></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !order) {
+    return (
+      <div className="max-w-6xl mx-auto p-6">
+        <div className="bg-red-50 border border-red-200 rounded-lg p-6">
+          <h3 className="text-red-800 font-medium mb-2">Lỗi tải dữ liệu</h3>
+          <p className="text-red-600 text-sm">
+            {(error as any)?.message || 'Không thể tải thông tin đơn hàng'}
+          </p>
+          <div className="flex gap-3 mt-4">
+            <Button onClick={onBack} variant="outline">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Quay lại
+            </Button>
+            <Button onClick={() => mutate()}>
+              Thử lại
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Determine if order should be in "To Bill" status
+  const shouldBeInToBillStatus = () => {
+    return (order.status === 'delivered' && hasPickLists() && hasDeliveryNotes()) || forceToBill;
+  };
+
+  // Determine if order should be in "Payment" status
+  const shouldBeInPaymentStatus = () => {
+    return (order.status === 'to-bill' && hasSalesInvoices()) || 
+           (order.status === 'delivered' && hasSalesInvoices());
+  };
+
+  // Get effective status (including To Bill and Payment logic)
+  const getEffectiveStatus = (): LocalOrder['status'] => {
+    if (shouldBeInPaymentStatus()) {
+      return 'payment';
+    }
+    if (shouldBeInToBillStatus()) {
+      return 'to-bill';
+    }
+    return order.status;
+  };
+
   // Quick create options based on order status
   const getCreateOptions = () => {
+    const currentEffectiveStatus = getEffectiveStatus();
+    console.log('Current status:', order.status, 'Effective status:', currentEffectiveStatus, 'Force to bill:', forceToBill);
+    
     const options = [
       { 
         id: 'pick-list', 
@@ -170,9 +282,13 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
       }
     ];
 
-    // Filter options based on order status
-    if (order.status === 'confirmed') {
-      return options.filter(opt => ['pick-list', 'work-order', 'material-request', 'purchase-order'].includes(opt.id));
+    // Filter options based on effective status
+    if (currentEffectiveStatus === 'payment') {
+      return options.filter(opt => ['payment-request'].includes(opt.id));
+    } else if (currentEffectiveStatus === 'to-bill') {
+      return options.filter(opt => ['sales-invoice'].includes(opt.id));
+    } else if (order.status === 'confirmed') {
+      return options.filter(opt => ['pick-list','delivery-note', 'material-request', 'purchase-order'].includes(opt.id));
     } else if (order.status === 'producing') {
       return options.filter(opt => ['pick-list', 'delivery-note', 'sales-invoice'].includes(opt.id));
     } else if (order.status === 'delivered') {
@@ -202,7 +318,7 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
         break;
       case 'sales-invoice':
         console.log('Creating Sales Invoice for order:', order.id);
-        alert('Tính năng tạo Sales Invoice đang được phát triển');
+        setShowSalesInvoiceForm(true);
         break;
       case 'material-request':
         console.log('Creating Material Request for order:', order.id);
@@ -213,8 +329,12 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
         alert('Tính năng tạo Purchase Order đang được phát triển');
         break;
       case 'payment-request':
-        console.log('Creating Payment Request for order:', order.id);
-        alert('Tính năng tạo Payment Request đang được phát triển');
+        console.log('Creating Payment Entry for order:', order.id);
+        if (salesInvoiceId) {
+          setShowPaymentForm(true);
+        } else {
+          alert('Cần có Sales Invoice trước khi tạo Payment Entry. Vui lòng tạo Sales Invoice trước.');
+        }
         break;
       default:
         console.log('Unknown create option:', optionId);
@@ -246,10 +366,10 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
             </div>
             
             <div className="flex items-center gap-3">
-              <StatusBadge status={order.status} />
+              <StatusBadge status={getStatusDisplayName(getEffectiveStatus())} />
               
               {/* Quick Create Dropdown - only show for confirmed+ orders */}
-              {['confirmed', 'producing', 'delivered'].includes(order.status) && getCreateOptions().length > 0 && (
+              {(['confirmed', 'producing', 'delivered'].includes(order.status) || ['to-bill', 'payment'].includes(getEffectiveStatus())) && getCreateOptions().length > 0 && (
                 <div className="relative">
                   <Button
                     variant="default"
@@ -386,7 +506,7 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
           </div>
           <div className="p-6">
             <div className="flex gap-3">
-              {getStatusOptions(order.status).map(status => (
+              {getStatusOptions(order.status).map((status: string) => (
                 <Button
                   key={status}
                   onClick={() => handleStatusUpdate(status as LocalOrder['status'])}
@@ -518,6 +638,23 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
         </div>
       </div>
 
+      {/* Sales Invoice Section */}
+      <div className="bg-white rounded-lg border border-gray-200">
+        <div className="px-6 py-4">
+          <SalesInvoiceList order={order} />
+        </div>
+      </div>
+
+      {/* Payment Entries Section */}
+      <div className="bg-white rounded-lg border border-gray-200">
+        <div className="px-6 py-4">
+          <PaymentList 
+            order={order} 
+            salesInvoiceId={salesInvoiceId || undefined} // Use actual sales invoice ID
+          />
+        </div>
+      </div>
+
       {/* Pick List Form Modal */}
       {showPickListForm && (
         <PickListForm
@@ -538,6 +675,32 @@ export function OrderDetailView({ orderId, onBack, onEdit }: OrderDetailViewProp
           onSave={(deliveryNote) => {
             console.log('Delivery Note created:', deliveryNote);
             // Handle the created delivery note here
+          }}
+        />
+      )}
+
+      {/* Sales Invoice Form Modal */}
+      {showSalesInvoiceForm && (
+        <SalesInvoiceForm
+          order={order}
+          onClose={() => setShowSalesInvoiceForm(false)}
+          onSave={(salesInvoice) => {
+            console.log('Sales Invoice created:', salesInvoice);
+            // Handle the created sales invoice here
+            mutate(); // Refresh order data
+          }}
+        />
+      )}
+
+      {/* Payment Entry Form Modal */}
+      {showPaymentForm && salesInvoiceId && (
+        <PaymentForm
+          order={order}
+          onClose={() => setShowPaymentForm(false)}
+          onSave={(paymentEntry) => {
+            console.log('Payment Entry created:', paymentEntry);
+            // Handle the created payment entry here
+            mutate(); // Refresh order data
           }}
         />
       )}

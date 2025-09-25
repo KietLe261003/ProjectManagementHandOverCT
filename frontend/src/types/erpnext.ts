@@ -95,7 +95,7 @@ export interface LocalOrder {
   company: string;
   transaction_date: string;
   delivery_date: string;
-  status: 'draft' | 'confirmed' | 'producing' | 'delivered';
+  status: 'draft' | 'confirmed' | 'producing' | 'delivered' | 'to-bill' | 'payment';
   items: LocalOrderItem[];
   total_qty: number;
   total: number;
@@ -124,10 +124,11 @@ export const STATUS_MAPPING = {
   confirmed: 'To Deliver and Bill',
   producing: 'To Deliver',
   delivered: 'Completed',
+  'to-bill': 'To Bill',
   // ERPNext -> Local
   'Draft': 'draft',
   'To Deliver and Bill': 'confirmed',
-  'To Bill': 'confirmed',
+  'To Bill': 'to-bill',
   'To Deliver': 'producing',
   'Completed': 'delivered',
   'Cancelled': 'draft'

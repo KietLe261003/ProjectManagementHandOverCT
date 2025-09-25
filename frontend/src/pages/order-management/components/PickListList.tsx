@@ -317,8 +317,8 @@ export function PickListList({ order }: PickListListProps) {
                       variant="outline"
                       size="sm"
                     >
-                      <ExternalLink className="w-4 h-4 mr-2" />
-                      Xem trong ERPNext
+                      <Eye className="w-4 h-4 mr-2" />
+                      View
                     </Button>
                   </div>
                 </div>
