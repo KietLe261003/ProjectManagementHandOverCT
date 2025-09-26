@@ -29,6 +29,7 @@ import DeleteProject from "./DeleteProject";
 import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
 import { useUserRoles } from "@/hooks/useUserRoles";
 import CommentList from "@/components/CommentList";
+import { ProjectMaterialRequestForm } from "@/components/ProjectMaterialRequestForm";
 // import { useProjectProgressUpdate } from '@/hooks/useProjectProgressUpdate'
 
 interface DetailProjectProps {
@@ -66,6 +67,9 @@ export function DetailProject({
   // Edit and Delete project states
   const [showEditProjectDialog, setShowEditProjectDialog] = useState(false);
   const [showDeleteProjectDialog, setShowDeleteProjectDialog] = useState(false);
+  
+  // Material Request states
+  const [showMaterialRequestForm, setShowMaterialRequestForm] = useState(false);
 
   // Reset form states when edit owner dialog closes
   useEffect(() => {
@@ -86,6 +90,7 @@ export function DetailProject({
       setShowEditOwnerDialog(false);
       setShowEditProjectDialog(false);
       setShowDeleteProjectDialog(false);
+      setShowMaterialRequestForm(false);
       // editOwnerForm.reset(); // This will be called after form initialization
     }
   }, [project?.name]);
@@ -442,6 +447,15 @@ export function DetailProject({
               </div>
             </div>
             <div className="flex items-center space-x-3">
+              {/* <Button
+                variant="outline"
+                size="lg"
+                onClick={() => setShowMaterialRequestForm(true)}
+                className="bg-emerald-500/20 border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/30 backdrop-blur-sm"
+              >
+                <ShoppingCart className="h-5 w-5 mr-2" />
+                Tạo Đơn Mua Hàng
+              </Button> */}
               <Button
                 variant="outline"
                 size="lg"
@@ -849,7 +863,6 @@ export function DetailProject({
                       refreshProject();
                     }}
                   />
-                <CommentList referenceDoctype="project_phase" referenceName={selectedPhase.name} />
                 </div>
               </div>
             )}
@@ -877,7 +890,6 @@ export function DetailProject({
                       setSelectedTask(null);
                     }}
                   />
-                <CommentList referenceDoctype="Task" referenceName={selectedTask.name} />
                 </div>
               </div>
             )}
@@ -906,7 +918,6 @@ export function DetailProject({
                       setSelectedSubTask(null);
                     }}
                   />
-                <CommentList referenceDoctype="SubTask" referenceName={selectedTask.name} />
                 </div>
               </div>
             )}
@@ -938,6 +949,20 @@ export function DetailProject({
         onClose={() => setShowDeleteProjectDialog(false)}
         onSuccess={handleDeleteSuccess}
       />
+
+      {/* Material Request Form */}
+      {project && (
+        <ProjectMaterialRequestForm
+          project={project}
+          isOpen={showMaterialRequestForm}
+          onClose={() => setShowMaterialRequestForm(false)}
+          onSubmit={(data) => {
+            console.log('Material Request submitted:', data);
+            // Here you can add logic to handle successful submission
+            // e.g., refresh data, show success message, etc.
+          }}
+        />
+      )}
     </div>
   );
 }
