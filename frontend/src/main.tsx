@@ -17,7 +17,6 @@ import { MeetingsPage } from './pages/meetings-page'
 import { ReportsPage } from './pages/reports-page'
 import { SettingsPage } from './pages/settings-page'
 import { TimeTrackingPage } from './pages/TimeTrackingPage'
-import { OrderManagementPage } from './pages/order-management'
 
 const router = createBrowserRouter([
   {
@@ -63,10 +62,6 @@ const router = createBrowserRouter([
       {
         path: "settings",
         element: <SettingsPage />,
-      },
-      {
-        path: "orders",
-        element: <OrderManagementPage />,
       },
       // Legacy routes for backward compatibility
       {

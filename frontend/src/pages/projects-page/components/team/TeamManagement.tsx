@@ -83,25 +83,7 @@ export function TeamManagement({
   return (
     <div className="space-y-8">
       {/* Team Overview Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
-                Total Members
-              </p>
-              <p className="text-3xl font-bold text-slate-900 mt-2">
-                {(projectUsers?.length || 0) + 1}
-              </p>
-              <p className="text-sm text-slate-600 mt-1">
-                Including owner
-              </p>
-            </div>
-            <div className="h-14 w-14 bg-slate-100 rounded-xl flex items-center justify-center">
-              <Users className="w-7 h-7 text-slate-600" />
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
 
         <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
           <div className="flex items-center justify-between">

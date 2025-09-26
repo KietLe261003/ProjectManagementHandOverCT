@@ -191,7 +191,92 @@ export class ProjectCascadeDeleteService {
           console.error('Error fetching/deleting project users:', error);
         }
 
-        // Step 6.5: Comprehensive dependency check and cleanup
+        // Step 6.5: Delete status_File records first (they might be linked to Files)
+        try {
+          const statusFileResponse = await getListCall({
+            doctype: 'status_File',
+            fields: ['name'],
+            filters: [['parent', '=', projectName]],
+            limit_page_length: 1000
+          });
+          
+          const statusFiles = statusFileResponse?.message || [];
+          for (const statusFile of statusFiles) {
+            try {
+              await deleteCall({
+                doctype: 'status_File',
+                name: statusFile.name
+              });
+              await new Promise(resolve => setTimeout(resolve, 100));
+            } catch (error) {
+              console.error(`Error deleting status_File ${statusFile.name}:`, error);
+            }
+          }
+        } catch (error) {
+          console.error('Error fetching/deleting status_File records:', error);
+        }
+
+        // Step 6.6: Delete Files attached to project, tasks, and subtasks
+        try {
+          // Get all tasks and subtasks first to find their attached files
+          const allTasks = tasks || [];
+          let allSubtasks: any[] = [];
+          
+          for (const task of allTasks) {
+            try {
+              const subtasksResponse = await getListCall({
+                doctype: 'SubTask',
+                fields: ['name'],
+                filters: [['task', '=', task.name]],
+                limit_page_length: 1000
+              });
+              allSubtasks = [...allSubtasks, ...(subtasksResponse?.message || [])];
+            } catch (error) {
+              console.error(`Error fetching subtasks for task ${task.name}:`, error);
+            }
+          }
+
+          // Collect all potential file references
+          const fileReferences = [
+            { doctype: 'Project', name: projectName },
+            ...allTasks.map((task: any) => ({ doctype: 'Task', name: task.name })),
+            ...allSubtasks.map((subtask: any) => ({ doctype: 'SubTask', name: subtask.name }))
+          ];
+
+          // Delete files for each reference
+          for (const ref of fileReferences) {
+            try {
+              const filesResponse = await getListCall({
+                doctype: 'File',
+                fields: ['name'],
+                filters: [
+                  ['attached_to_doctype', '=', ref.doctype],
+                  ['attached_to_name', '=', ref.name]
+                ],
+                limit_page_length: 1000
+              });
+              
+              const files = filesResponse?.message || [];
+              for (const file of files) {
+                try {
+                  await deleteCall({
+                    doctype: 'File',
+                    name: file.name
+                  });
+                  await new Promise(resolve => setTimeout(resolve, 100));
+                } catch (error) {
+                  console.error(`Error deleting File ${file.name}:`, error);
+                }
+              }
+            } catch (error) {
+              console.error(`Error fetching files for ${ref.doctype} ${ref.name}:`, error);
+            }
+          }
+        } catch (error) {
+          console.error('Error handling file deletions:', error);
+        }
+
+        // Step 6.7: Comprehensive dependency check and cleanup
         
         // Check for any remaining dependencies that might prevent project deletion
         const dependencyChecks = [
@@ -201,10 +286,13 @@ export class ProjectCascadeDeleteService {
           { doctype: 'Project User', filter: [['parent', '=', projectName]] },
           { doctype: 'ToDo', filter: [['reference_type', '=', 'Project'], ['reference_name', '=', projectName]] },
           { doctype: 'ToDo', filter: [['reference_type', '=', 'Task'], ['reference_name', 'like', `%${projectName}%`]] },
+          { doctype: 'status_File', filter: [['parent', '=', projectName]] },
           // Add more potential dependencies
           { doctype: 'Communication', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
           { doctype: 'File', filter: [['attached_to_doctype', '=', 'Project'], ['attached_to_name', '=', projectName]] },
           { doctype: 'Comment', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
+          { doctype: 'Activity Log', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
+          { doctype: 'Version', filter: [['ref_doctype', '=', 'Project'], ['docname', '=', projectName]] },
         ];
         
         for (const check of dependencyChecks) {
@@ -289,59 +377,87 @@ export class ProjectCascadeDeleteService {
             if (projectDeleteAttempts < maxProjectDeleteAttempts) {
               await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds before retry
                             
-              // Check for any remaining project users that might have been missed
-              try {
-                const remainingProjectUsersResponse = await getListCall({
-                  doctype: 'Project User',
-                  fields: ['name'],
-                  filters: [['parent', '=', projectName]],
-                  limit_page_length: 1000
-                });
-                
-                const remainingProjectUsers = remainingProjectUsersResponse?.message || [];
-                if (remainingProjectUsers.length > 0) {
-                  for (const projectUser of remainingProjectUsers) {
-                    try {
-                      await deleteCall({
-                        doctype: 'Project User',
-                        name: projectUser.name
-                      });
-                    } catch (cleanupError) {
-                      console.error(`Error deleting remaining project user ${projectUser.name}:`, cleanupError);
+              // Check for any remaining dependencies that might have been missed
+              const retryDependencyChecks = [
+                { doctype: 'Project User', filter: [['parent', '=', projectName]] },
+                { doctype: 'status_File', filter: [['parent', '=', projectName]] },
+                { doctype: 'File', filter: [['attached_to_doctype', '=', 'Project'], ['attached_to_name', '=', projectName]] },
+                { doctype: 'ToDo', filter: [['reference_type', '=', 'Project'], ['reference_name', '=', projectName]] },
+                { doctype: 'Communication', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
+                { doctype: 'Comment', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
+                { doctype: 'Activity Log', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
+                { doctype: 'Version', filter: [['ref_doctype', '=', 'Project'], ['docname', '=', projectName]] },
+              ];
+
+              for (const check of retryDependencyChecks) {
+                try {
+                  const remainingResponse = await getListCall({
+                    doctype: check.doctype,
+                    fields: ['name'],
+                    filters: check.filter,
+                    limit_page_length: 1000
+                  });
+                  
+                  const remainingItems = remainingResponse?.message || [];
+                  if (remainingItems.length > 0) {
+                    console.log(`Found ${remainingItems.length} remaining ${check.doctype} items, deleting...`);
+                    for (const item of remainingItems) {
+                      try {
+                        await deleteCall({
+                          doctype: check.doctype,
+                          name: item.name
+                        });
+                        await new Promise(resolve => setTimeout(resolve, 100));
+                      } catch (cleanupError) {
+                        console.error(`Error deleting remaining ${check.doctype} ${item.name}:`, cleanupError);
+                      }
                     }
+                    // Wait after cleaning up each doctype
+                    await new Promise(resolve => setTimeout(resolve, 500));
                   }
+                } catch (cleanupError) {
+                  console.error(`Error during ${check.doctype} cleanup:`, cleanupError);
                 }
-              } catch (cleanupError) {
-                console.error('Error during dependency cleanup:', cleanupError);
               }
               
-              // Check for any remaining todos
+              // Additional comprehensive cleanup for all possible ToDo variations
               try {
-                const remainingTodosResponse = await getListCall({
-                  doctype: 'ToDo',
-                  fields: ['name'],
-                  filters: [
-                    ['reference_type', '=', 'Project'],
-                    ['reference_name', '=', projectName]
-                  ],
-                  limit_page_length: 1000
-                });
-                
-                const remainingTodos = remainingTodosResponse?.message || [];
-                if (remainingTodos.length > 0) {
-                  for (const todo of remainingTodos) {
-                    try {
-                      await deleteCall({
-                        doctype: 'ToDo',
-                        name: todo.name
-                      });
-                    } catch (cleanupError) {
-                      console.error(`Error deleting remaining todo ${todo.name}:`, cleanupError);
+                const allTodoFilters = [
+                  [['reference_type', '=', 'Project'], ['reference_name', '=', projectName]],
+                  [['reference_type', '=', 'Task'], ['reference_name', 'like', `%${projectName}%`]],
+                  [['reference_type', '=', 'SubTask'], ['reference_name', 'like', `%${projectName}%`]],
+                ];
+
+                for (const filters of allTodoFilters) {
+                  try {
+                    const remainingTodosResponse = await getListCall({
+                      doctype: 'ToDo',
+                      fields: ['name'],
+                      filters: filters,
+                      limit_page_length: 1000
+                    });
+                    
+                    const remainingTodos = remainingTodosResponse?.message || [];
+                    if (remainingTodos.length > 0) {
+                      console.log(`Found ${remainingTodos.length} remaining ToDo items with filters ${JSON.stringify(filters)}, deleting...`);
+                      for (const todo of remainingTodos) {
+                        try {
+                          await deleteCall({
+                            doctype: 'ToDo',
+                            name: todo.name
+                          });
+                          await new Promise(resolve => setTimeout(resolve, 50));
+                        } catch (cleanupError) {
+                          console.error(`Error deleting remaining todo ${todo.name}:`, cleanupError);
+                        }
+                      }
                     }
+                  } catch (filterError) {
+                    console.error(`Error with ToDo filter ${JSON.stringify(filters)}:`, filterError);
                   }
                 }
               } catch (cleanupError) {
-                console.error('Error during todo cleanup:', cleanupError);
+                console.error('Error during comprehensive todo cleanup:', cleanupError);
               }
               
             } else {
