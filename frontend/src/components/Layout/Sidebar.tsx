@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -12,7 +12,9 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ShoppingCart,
+  StickyNote,
 } from 'lucide-react';
+import { NotesDialog } from '@/components/notes';
 
 const navigation = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard, subtitle: 'Tổng quan hệ thống' },
@@ -34,6 +36,7 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false, onToggle }) => {
   const location = useLocation();
+  const [isNotesOpen, setIsNotesOpen] = useState(false);
 
   return (
     <div
@@ -133,6 +136,49 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false, onToggle })
           );
         })}
       </nav>
+
+      {/* Notes Button */}
+      <div className="px-4 pb-4 border-t border-gray-200">
+        <button
+          onClick={() => setIsNotesOpen(true)}
+          className={`
+            group flex items-start rounded-lg transition-all duration-200 w-full
+            ${collapsed ? "px-2 py-3 justify-center" : "px-3 py-3"}
+            text-gray-700 hover:bg-yellow-50 hover:text-yellow-700 relative
+          `}
+          title={collapsed ? "Ghi chú của tôi" : undefined}
+        >
+          <StickyNote
+            className={`
+              h-5 w-5 transition-colors duration-200 flex-shrink-0
+              ${collapsed ? "mr-0" : "mr-3 mt-0.5"}
+              text-yellow-600 group-hover:text-yellow-700
+            `}
+          />
+          {!collapsed && (
+            <div className="flex flex-col">
+              <span className="font-medium text-sm">Ghi chú</span>
+              <span className="text-xs mt-0.5 text-gray-500">
+                Ghi chú cá nhân và họp
+              </span>
+            </div>
+          )}
+
+          {/* Tooltip for collapsed state */}
+          {collapsed && (
+            <div className="absolute left-full ml-2 px-2 py-1 bg-gray-800 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
+              Ghi chú của tôi
+              <div className="absolute top-1/2 left-0 transform -translate-y-1/2 -translate-x-1 w-2 h-2 bg-gray-800 rotate-45"></div>
+            </div>
+          )}
+        </button>
+      </div>
+
+      {/* Notes Dialog */}
+      <NotesDialog
+        isOpen={isNotesOpen}
+        onClose={() => setIsNotesOpen(false)}
+      />
     </div>
   );
 };

@@ -20,6 +20,7 @@ export * from './pickListService';
 export * from './salesInvoiceService';
 export * from './deliveryNoteService';
 export * from './paymentEntryService';
+export * from './userNoteService';
 
 // Purchase Module Services
 export * from './purchase/purchaseRequestService';
