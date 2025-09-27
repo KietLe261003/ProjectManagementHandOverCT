@@ -1,7 +1,9 @@
 import { useAllTaskOfTeam } from '@/services';
 import { getStatusColor } from '@/utils/color';
 import { truncateName } from '@/utils/truncateName';
+// ...existing code...
 import React, { useState, useMemo } from 'react';
+import { AssignTaskToUser } from './AssignTaskToUser';
 
 interface LeaderTasksViewProps {
   teamDataError: any;
@@ -10,6 +12,7 @@ interface LeaderTasksViewProps {
   setSelectedMember: (id: string | null) => void;
   formatDate: (dateString: string) => { formatted: string; isOverdue: boolean; display: string };
   handleTaskClick: (task: any) => void;
+  teamName?: string[] | null;
 }
 
 const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
@@ -19,6 +22,7 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
   setSelectedMember,
   formatDate,
   handleTaskClick,
+  teamName
 }) => {
   const status = useAllTaskOfTeam();
   
@@ -142,6 +146,9 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
     const parentTask = currentMemberTasks.find(task => task.id === parentTaskId);
     return parentTask ? parentTask.title : parentTaskId; // Fallback to ID if not found
   };
+
+  // State để điều khiển dialog assign task
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   return (
     <div className="space-y-8">
       {/* Dashboard tổng quan */}
@@ -289,6 +296,20 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
                     <div className="flex items-center justify-between mb-4">
                       <h3 className="font-bold text-slate-800">Công việc của {member.name}</h3>
                       <span className="text-sm text-slate-500">({filteredTasks.length} công việc)</span>
+                      {/* Nút mở dialog assign task */}
+                      <button
+                        className="ml-4 px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm"
+                        onClick={() => setAssignDialogOpen(true)}
+                      >
+                        Giao việc cho {member.name}
+                      </button>
+                      <AssignTaskToUser
+                        isOpen={assignDialogOpen}
+                        onClose={() => setAssignDialogOpen(false)}
+                        preselectedUser={{ id: member.id, name: member.name }}
+                        teamFilter={teamName || []}
+                        onSuccess={() => setAssignDialogOpen(false)}
+                      />
                     </div>
                     
                     {/* Task Search and Filters */}

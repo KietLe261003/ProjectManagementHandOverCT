@@ -259,6 +259,7 @@ export const TasksPage: React.FC = () => {
               setSelectedMember={setSelectedMember}
               formatDate={formatDate}
               handleTaskClick={handleTaskClick}
+              teamName={teams && teams.length > 0 ? teams.map(t => t.name) : []}
             />
           )}
 
