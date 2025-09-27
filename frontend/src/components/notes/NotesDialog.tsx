@@ -53,20 +53,38 @@ export const NotesDialog: React.FC<NotesDialogProps> = ({
 
   const { deleteNote, isDeleting } = useDeleteUserNote();
 
-  const noteTypes = ["All", "General", "Meeting", "Task", "Idea", "Reminder"];
+  const noteTypes = [
+    { value: "All", label: "Tất cả" },
+    { value: "General", label: "Ghi chú chung" },
+    { value: "Meeting", label: "Cuộc họp" },
+    { value: "Task", label: "Công việc" },
+    { value: "Idea", label: "Ý tưởng" },
+    { value: "Reminder", label: "Nhắc nhở" },
+  ];
   const priorities = ["All", "Low", "Medium", "High", "Urgent"];
 
   // Filter notes by search term (client-side for better UX)
   const filteredNotes = useMemo(() => {
-    if (!searchTerm) return notes;
-    const searchLower = searchTerm.toLowerCase();
-    return notes.filter(
-      (note) =>
-        note.title.toLowerCase().includes(searchLower) ||
-        note.content.toLowerCase().includes(searchLower) ||
-        note.tags?.toLowerCase().includes(searchLower)
-    );
-  }, [notes, searchTerm]);
+  if (!notes) return [];
+
+  const searchLower = searchTerm.toLowerCase();
+
+  return notes.filter((note) => {
+    const matchSearch =
+      !searchTerm ||
+      note.title.toLowerCase().includes(searchLower) ||
+      note.content.toLowerCase().includes(searchLower) ||
+      note.tags?.toLowerCase().includes(searchLower);
+
+    const matchType =
+      selectedType === "All" || note.note_type === selectedType;
+
+    const matchPriority =
+      selectedPriority === "All" || note.priority === selectedPriority;
+
+    return matchSearch && matchType && matchPriority;
+  });
+}, [notes, searchTerm, selectedType, selectedPriority]);
 
   const handleDeleteNote = async (noteId: string) => {
     if (window.confirm("Bạn có chắc chắn muốn xóa ghi chú này?")) {
@@ -104,7 +122,7 @@ export const NotesDialog: React.FC<NotesDialogProps> = ({
   };
 
   const renderNoteList = () => (
-    <div className="space-y-3 max-h-96 max-w-full overflow-y-auto">
+    <div className="space-y-3 max-h-[65vh] max-w-full overflow-y-auto">
       {filteredNotes.map((note) => (
         <Card
           key={note.name}
@@ -233,10 +251,8 @@ export const NotesDialog: React.FC<NotesDialogProps> = ({
           </div>
         </div>
 
-        <div className="border-t pt-4 max-w-[50px]">
-          <span>
-            {selectedNote.content}
-          </span>
+        <div className="border-t pt-4 max-w-[1050px] max-h-[500px] overflow-y-auto whitespace-pre-wrap">
+          <span>{selectedNote.content}</span>
         </div>
 
         {selectedNote.tags && (
@@ -298,8 +314,8 @@ export const NotesDialog: React.FC<NotesDialogProps> = ({
                   className="px-3 py-1 border border-gray-300 rounded-md text-sm"
                 >
                   {noteTypes.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
+                    <option key={type.value} value={type.value}>
+                      {type.label}
                     </option>
                   ))}
                 </select>
