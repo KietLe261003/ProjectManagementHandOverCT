@@ -163,6 +163,15 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
             return aOrder - bOrder;
           }
 
+          const today = new Date().getTime();
+          const aStart = a.start_date ? new Date(a.start_date).getTime() : Infinity;
+          const bStart = b.start_date ? new Date(b.start_date).getTime() : Infinity;
+
+          const diffA = Math.abs(aStart - today);
+          const diffB = Math.abs(bStart - today);
+
+          if (diffA !== diffB) return diffA - diffB;
+
           // If same priority, sort by due date (earliest first)
           return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
         })
