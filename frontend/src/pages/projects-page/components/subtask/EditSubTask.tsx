@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { useFrappeGetDocList } from 'frappe-react-sdk';
 import { useProjectUsers } from '@/services/projectUsersService';
 import { useUpdateSubTask, useSubTaskAssignment } from '@/services/subTaskService';
@@ -24,12 +24,24 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
   
   // Fetch project users for assignment dropdown
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
-  
+  console.log(projectName);
   // Fetch current ToDo assignments for this subtask
   const { data: existingToDos, mutate: mutateExistingToDos } = useFrappeGetDocList('ToDo', {
     fields: ['name', 'allocated_to'],
     filters: [['reference_type', '=', 'SubTask'], ['reference_name', '=', subtask?.name || '']],
   });
+  
+  // const { data: projectData } = useFrappeGetDocList("Project", {
+  //     fields: ["project_name"],
+  //     filters: [["name", "=", projectName]],
+  //   });
+  
+  //   const { data: taskData } = useFrappeGetDocList("Task", {
+  //     fields: ["name", "subject"],
+  //     filters: [["name", "=", subtask?.task || ""]],
+  //     limit: 1,
+  //   });
+  //   const currentTaskPhase = taskData?.[0]?.project_phase || '';
   
   const [formData, setFormData] = useState({
     subject: '',
@@ -147,6 +159,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
     }
   };
 
+  
   const handleCancel = () => {
     if (subtask) {
       setFormData({
@@ -168,6 +181,11 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
       <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit SubTask</DialogTitle>
+          <DialogDescription>
+            {/* Project: <strong>{projectName }</strong>
+            Phase: <strong>{currentTaskPhase}</strong>
+            Task: <strong>{taskData?.[0]?.subject || subtask?.task}</strong> */}
+          </DialogDescription>
         </DialogHeader>
         
         <form onSubmit={handleSubmit} className="space-y-4">
