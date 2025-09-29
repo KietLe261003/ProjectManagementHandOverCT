@@ -64,7 +64,6 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   // Hooks for managing TaskTeam_Approver
   const { createDoc: createTaskTeamApprover } = useFrappeCreateDoc();
   const { deleteDoc: deleteTaskTeamApprover } = useFrappeDeleteDoc();
-  
   // Fetch project data to validate dates
   // console.log(projectName);
   // console.log("#-------------------------------------------------------#");
@@ -486,9 +485,18 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Edit Task</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+          <span>Edit Task</span>
+          <span className="text-gray-500">
             Project Name:{" "}
-                {projectName}
+            <Link
+              to={`/projects/${projectName}`}
+              className="font-semibold text-blue-600 hover:underline cursor-pointer"
+            >
+              {projectName}
+            </Link>
+          </span>
+        </DialogTitle>
         </DialogHeader>
         {/* Loading overlay */}
         {isSubmitting && (
