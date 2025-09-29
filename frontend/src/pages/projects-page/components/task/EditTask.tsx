@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { useFrappeGetDocList, useFrappeGetDoc, useFrappeAuth, useFrappeCreateDoc, useFrappeDeleteDoc } from 'frappe-react-sdk';
 import { useProjectUsers } from '@/services/projectUsersService';
 import { useUpdateTask, useTaskAssignment } from '@/services/taskService';
@@ -10,6 +10,7 @@ import { useManualProgressUpdate, useTaskStatusProgressUpdate } from '@/services
 import { toast } from '@/utils/toastUtils';
 import { useUserRoles } from '@/hooks/useUserRoles';
 import { CreateProjectPhase } from '../phase/CreateProjectPhase';
+import { Link } from 'react-router-dom';
 
 interface EditTaskProps {
   task: any;
@@ -65,10 +66,12 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   const { deleteDoc: deleteTaskTeamApprover } = useFrappeDeleteDoc();
   
   // Fetch project data to validate dates
+  // console.log(projectName);
+  // console.log("#-------------------------------------------------------#");
   const { data: projectData, mutate: mutateProjectData } = useFrappeGetDoc('Project', projectName);
+  // console.log(projectData);
   const {roles}=useUserRoles();
   const hasProjectManager = roles.includes('Project Manager') || roles.includes('Administrator');
-
   // Get project users for permission checking
   const projectUsersData = projectData?.users || [];
   
@@ -484,8 +487,9 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
       <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Task</DialogTitle>
+            Project Name:{" "}
+                {projectName}
         </DialogHeader>
-        
         {/* Loading overlay */}
         {isSubmitting && (
           <div className="absolute inset-0 bg-white/80 flex items-center justify-center z-50 rounded-lg">
@@ -495,7 +499,6 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
             </div>
           </div>
         )}
-        
         <form onSubmit={handleSubmit} className={`space-y-4${isSubmitting ? ' pointer-events-none' : ''}`}>
           {/* Subject */}
           <div className="space-y-2">

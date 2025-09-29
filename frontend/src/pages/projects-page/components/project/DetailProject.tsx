@@ -863,7 +863,7 @@ export function DetailProject({
                       refreshProject();
                     }}
                   />
-                 <CommentList referenceDoctype="Project Phase" referenceName={selectedPhase.name} />
+                 <CommentList referenceDoctype="project_phase" referenceName={selectedPhase.name} />
                 </div>
               </div>
             )}
@@ -915,7 +915,7 @@ export function DetailProject({
                     }}
                     onSubTaskDeleted={async () => {
                       // Refresh project data and go back to tasks when subtask is deleted
-                      refreshProject();
+                    refreshProject();
                       setActiveTab("tasks");
                       setSelectedSubTask(null);
                     }}
