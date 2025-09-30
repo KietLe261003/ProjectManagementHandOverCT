@@ -15,7 +15,26 @@ import { useProjectUsers } from '@/services/projectUsersService';
 import { useSubTaskAssignment } from '@/services/subTaskService';
 import { useTaskProgressCalculation } from '@/services/taskProgressService';
 import { toast } from "sonner";
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
 
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 interface CreateSubTaskProps {
   isOpen: boolean;
   onClose: () => void;
@@ -199,16 +218,17 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
                 <p className="text-sm text-red-600 mt-1">{errors.subject}</p>
               )}
             </div>
-            <div className='flex flex-col gap-4'>
+            
+            <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
               <Label htmlFor="description">Description</Label>
-              <textarea
-                id="description"
-                value={formData.description}
-                onChange={(e) => handleInputChange('description', e.target.value)}
-                placeholder="Enter subtask description..."
-                rows={3}
-                disabled={isSubmitting || loading}
-                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              <CKEditor
+                editor={ClassicEditor as any}
+                data={formData.description}
+                disabled={isSubmitting}
+                onChange={(_, editor) => handleInputChange('description', editor.getData())}
+                config={{
+                  extraPlugins: [Base64UploadPlugin], 
+                }}
               />
             </div>
 

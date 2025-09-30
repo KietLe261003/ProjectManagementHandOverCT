@@ -11,29 +11,27 @@ const DescriptionDisplay: React.FC<DescriptionDisplayProps> = ({
   label = "Description",
   placeholder = "No description available",
 }) => {
-  // Clean HTML tags and decode HTML entities if needed
-  const cleanDescription = description
-    ? description
-        .replace(/<[^>]*>/g, "")
-        .replace(/&nbsp;/g, " ")
-        .trim()
-    : "";
+  const hasContent = description && description.trim() !== "";
 
-  // Don't render if no description and no placeholder
-  if (!cleanDescription && !placeholder) {
+  if (!hasContent && !placeholder) {
     return null;
   }
 
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-6">
-        <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
-          {label}
-        </label>
-        <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-          <p className="text-slate-900 leading-relaxed whitespace-pre-wrap break-words overflow-wrap-anywhere">
-            {cleanDescription || placeholder}
-          </p>
-        </div>
+      <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+        {label}
+      </label>
+      <div
+        className="text-slate-900 leading-relaxed break-words
+                  [&_ul]:list-disc [&_ul]:pl-6 
+                  [&_ol]:list-decimal [&_ol]:pl-6
+                  [&_table]:table-auto [&_table]:border [&_table]:border-collapse [&_table]:w-full [&_th]:border [&_th]:p-2 [&_td]:border [&_td]:p-2"
+        dangerouslySetInnerHTML={{
+          __html: hasContent ? description! : placeholder,
+        }}
+      />
+
     </div>
   );
 };

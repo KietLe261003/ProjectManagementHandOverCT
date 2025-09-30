@@ -11,7 +11,26 @@ import { toast } from '@/utils/toastUtils';
 import { useUserRoles } from '@/hooks/useUserRoles';
 import { CreateProjectPhase } from '../phase/CreateProjectPhase';
 import { Link } from 'react-router-dom';
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
 
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 interface EditTaskProps {
   task: any;
   projectName: string; // Added projectName
@@ -195,7 +214,7 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
       const currentTaskTeam = existingTaskTeamApprover?.[0];
       
       // Strip HTML tags from description
-      const cleanDescription = task.description ? task.description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() : '';
+      const cleanDescription = task.description;
       
       setFormData({
         subject: task.subject || '',
@@ -483,7 +502,7 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
           <span>Edit Task</span>
@@ -733,15 +752,16 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
           </div>
 
           {/* Description */}
-          <div className="space-y-2">
+          <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
             <Label htmlFor="description">Description</Label>
-            <textarea
-              id="description"
-              value={formData.description}
-              onChange={(e) => handleInputChange('description', e.target.value)}
-              placeholder="Enter task description"
-              rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+            <CKEditor
+              editor={ClassicEditor as any}
+              data={formData.description}
+              disabled={isSubmitting}
+              onChange={(_, editor) => handleInputChange('description', editor.getData())}
+              config={{
+                extraPlugins: [Base64UploadPlugin], 
+              }}
             />
           </div>
 

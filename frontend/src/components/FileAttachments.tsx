@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import type { StatusFile } from '@/types';
 import type { Team } from '@/types/Todo/Team';
+import { is } from 'date-fns/locale';
 
 interface FileAttachment {
   name: string;
@@ -76,7 +77,8 @@ FileAttachments({
     fields: ['name', 'file_name', 'file_url', 'file_size', 'is_private', 'attached_to_doctype', 'attached_to_name', 'creation', 'owner', 'modified'],
     filters: [
       ['attached_to_doctype', '=', doctype],
-      ['attached_to_name', '=', docname]
+      ['attached_to_name', '=', docname],
+      ['is_private', '=', 0]  // Only public files
     ],
     orderBy: { field: 'creation', order: 'desc' },
     limit: 0
