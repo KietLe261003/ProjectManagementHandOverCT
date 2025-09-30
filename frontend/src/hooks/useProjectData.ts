@@ -24,7 +24,8 @@ export const useProjectData = () => {
       'estimated_costing',
       'expected_end_date',
       'percent_complete',
-    ]
+    ],
+    limit:0
   });
 
   // Fetch Phase list để lấy names
