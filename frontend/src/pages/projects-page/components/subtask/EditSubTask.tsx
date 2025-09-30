@@ -8,7 +8,26 @@ import { useProjectUsers } from '@/services/projectUsersService';
 import { useUpdateSubTask, useSubTaskAssignment } from '@/services/subTaskService';
 import { useTaskProgressCalculation } from '@/services/taskProgressService';
 import { toast } from "sonner";
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
 
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 interface EditSubTaskProps {
   subtask: any;
   projectName: string; // Added projectName
@@ -178,7 +197,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit SubTask</DialogTitle>
           <DialogDescription>
@@ -274,18 +293,19 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
           </div>
 
           {/* Description */}
-          <div className="space-y-2">
+          <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
             <Label htmlFor="description">Description</Label>
-            <textarea
-              id="description"
-              value={formData.description}
-              onChange={(e) => handleInputChange('description', e.target.value)}
-              placeholder="Enter subtask description"
-              rows={3}
+            <CKEditor
+              editor={ClassicEditor as any}
+              data={formData.description}
               disabled={isSubmitting}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+              onChange={(_, editor) => handleInputChange('description', editor.getData())}
+              config={{
+                extraPlugins: [Base64UploadPlugin], 
+              }}
             />
           </div>
+
 
           {/* Assignment */}
           <div className="space-y-2">
