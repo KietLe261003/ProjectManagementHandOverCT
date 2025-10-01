@@ -512,7 +512,7 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
               to={`/projects/${projectName}`}
               className="font-semibold text-blue-600 hover:underline cursor-pointer"
             >
-              {projectName}
+              {projectData?.project_name || projectName}
             </Link>
           </span>
         </DialogTitle>

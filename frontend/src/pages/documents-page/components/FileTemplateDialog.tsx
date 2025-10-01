@@ -310,10 +310,11 @@ export const FormsDialog: React.FC<FormsDialogProps> = ({ className }) => {
                       e.stopPropagation();
                       handleOpenLinkDialog(item);
                     }}
-                    className="h-6 w-6 sm:h-8 sm:w-8 p-0"
+                    className="flex items-center gap-2 px-3 py-1 h-auto"
                     title="Attach link"
                   >
-                    <Link className="h-3 w-3 sm:h-4 sm:w-4" />
+                    <Link className="h-4 w-4 text-blue-600" />
+                    <span className="text-sm font-medium text-blue-600">Attach Link</span>
                   </Button>
                 </div>
               )
@@ -580,8 +581,7 @@ export const FormsDialog: React.FC<FormsDialogProps> = ({ className }) => {
                   onChange={(e) => setLinkUrl(e.target.value)}
                   className="mt-1"
                 />
-              </div>
-              
+              </div>           
               <div>
                 <Label htmlFor="link-title" className="text-sm font-medium">
                   Title (optional)
