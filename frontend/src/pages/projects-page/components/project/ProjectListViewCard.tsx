@@ -102,28 +102,28 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '320px' }}>
                 Project
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '280px' }}>
                 Team
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '100px' }}>
                 Type
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '100px' }}>
                 Priority
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '110px' }}>
                 Status
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '130px' }}>
                 Progress
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '150px' }}>
                 Date
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '90px' }}>
                 Actions
               </th>
             </tr>
@@ -146,12 +146,11 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
                         </span>
                       </div>
                     </div>
-                    <div className="ml-4" style={{ maxWidth: '125px' }}>
+                    <div className="ml-4">
                       <div
                         className="text-sm font-medium text-gray-900 cursor-help"
                         title={project.project_name} // Always show full name on hover
                         style={{
-                          maxWidth: '180px',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis'
@@ -162,7 +161,6 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
                       <div 
                         className="text-sm text-gray-500"
                         style={{
-                          maxWidth: '180px',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis'
@@ -178,43 +176,56 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
                   <div 
                     className="cursor-help"
                     title={project.team || 'N/A'}
+                    style={{
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis'
+                    }}
                   >
                     {project.team || 'N/A'}
                   </div>
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {project.project_type || 'N/A'}
+                <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <div 
+                    title={project.project_type || 'N/A'}
+                    style={{
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis'
+                    }}
+                  >
+                    {project.project_type || 'N/A'}
+                  </div>
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap">
+                <td className="px-4 py-4 whitespace-nowrap text-center">
                   <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(project.priority)}`}>
                     {project.priority || 'Medium'}
                   </span>
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap">
+                <td className="px-4 py-4 whitespace-nowrap text-center">
                   <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(project.status)}`}>
                     {project.status || 'Open'}
                   </span>
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div className="flex items-center">
-                    <div className="w-12 bg-gray-200 rounded-full h-2">
+                <td className="px-4 py-4 whitespace-nowrap">
+                  <div className="flex items-center justify-center">
+                    <div className="w-16 bg-gray-200 rounded-full h-2">
                       <div 
                         className="bg-blue-600 h-2 rounded-full" 
                         style={{ width: `${project.percent_complete || 0}%` }}
                       ></div>
                     </div>
-                    <span className="ml-2 text-sm text-gray-600">{project.percent_complete || 0}%</span>
+                    <span className="ml-2 text-xs text-gray-600">{project.percent_complete || 0}%</span>
                   </div>
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                <td className="px-4 py-4 whitespace-nowrap text-xs text-gray-500">
                   <div>
-                    <span className="text-xs text-gray-400">Start:</span> {formatDate(project.expected_start_date) || 'N/A'}
-                    <br />
-                    <span className="text-xs text-gray-400">End:</span> {formatDate(project.expected_end_date) || 'N/A'}
+                    <div className="text-sm font-medium text-black-700">Start: {formatDate(project.expected_start_date) || 'N/A'}</div>
+                    <div className="text-sm font-medium text-black-700">End: {formatDate(project.expected_end_date) || 'N/A'}</div>
                   </div>
                 </td>
                 <td 
-                  className="px-6 py-4 whitespace-nowrap text-sm text-gray-500"
+                  className="px-4 py-4 whitespace-nowrap text-center"
                   onClick={(e) => e.stopPropagation()} // Prevent row click when clicking actions
                 >
                   <ProjectActions 

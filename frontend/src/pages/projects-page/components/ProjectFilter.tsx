@@ -30,7 +30,7 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
     searchText: '',
     selectedTeam: '',
     selectedStatus: '',
-    selectedRDTemplate: 'Quy trình SOP của R&D'
+    selectedRDTemplate: ''
   });
   const [showFilterDropdown, setShowFilterDropdown] = React.useState(false);
 
@@ -44,6 +44,7 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
   const { data: Phase = [] } = useFrappeGetDocList("project_phase", {
     fields: ["subject","project"],
     filters: [["subject", "=", "GIAI ĐOẠN 1: HÌNH THÀNH Ý TƯỞNG VÀ PHÁT TRIỂN KHÁI NIỆM"]],
+    limit:5000,
   })
   console.log("Phase", Phase);
 
