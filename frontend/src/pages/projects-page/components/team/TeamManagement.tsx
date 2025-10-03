@@ -13,7 +13,7 @@ import {
 
 import { AddTeamMemberDialog } from "../project/AddTeamMemberDialog"
 import { MemberDetailModal } from "./MemberDetailModal"
-import { useFrappeGetDoc } from 'frappe-react-sdk'
+import { useFrappeGetDoc, useFrappeGetDocList } from 'frappe-react-sdk'
 import { useUserRoles } from '@/hooks/useUserRoles'
 
 interface TeamMember {
@@ -21,6 +21,7 @@ interface TeamMember {
   full_name?: string
   email?: string
   image?: string
+  position?: string
   project_status?: string
   view_attachments?: boolean
 }
@@ -64,8 +65,31 @@ export function TeamManagement({
     'User',     // doctype
     project.owner      // name trong User doctype thường chính là email
   )
+  
+  // Fetch User details for all project members to get position
+  const userEmails = projectUsers?.map(member => member.user).filter(Boolean) || [];
+  const { data: usersData } = useFrappeGetDocList('User', {
+    fields: ['name', 'email', 'full_name', 'position', 'user_image'],
+    filters: userEmails.length > 0 ? [['name', 'in', userEmails]] : [['name', '=', 'dummy-non-existent-user']],
+    limit: 0
+  });
+
+  // Create a map of user email to user data for quick lookup
+  const userDataMap = new Map(usersData?.map(user => [user.name || user.email, user]) || []);
+
+  // Enhance projectUsers with position from User doctype
+  const enhancedProjectUsers = projectUsers?.map(member => {
+    const userData = userDataMap.get(member.user);
+    return {
+      ...member,
+      position: userData?.position || null,
+      full_name: member.full_name || userData?.full_name,
+      image: member.image || userData?.user_image
+    };
+  }) || [];
+  
   // Filter and search team members
-  const filteredMembers = projectUsers?.filter(member => {
+  const filteredMembers = enhancedProjectUsers?.filter(member => {
     const matchesSearch = !searchQuery || 
       (member.full_name?.toLowerCase().includes(searchQuery.toLowerCase())) ||
       (member.email?.toLowerCase().includes(searchQuery.toLowerCase())) ||
@@ -78,7 +102,7 @@ export function TeamManagement({
   }) || []
 
   // Get unique project statuses for filter
-  const projectStatuses = [...new Set(projectUsers?.map(member => member.project_status).filter(Boolean))]
+  const projectStatuses = [...new Set(enhancedProjectUsers?.map(member => member.project_status).filter(Boolean))]
 
   return (
     <div className="space-y-8">
@@ -164,7 +188,7 @@ export function TeamManagement({
               </div>
               Team Members
               <span className="inline-flex px-3 py-1 text-sm font-medium bg-slate-100 text-slate-700 rounded-full border border-slate-200">
-                {filteredMembers.length} of {projectUsers?.length || 0} members
+                {filteredMembers.length} of {enhancedProjectUsers?.length || 0} members
               </span>
             </h3>
             <Button
@@ -261,9 +285,15 @@ export function TeamManagement({
                           member.user ||
                           "Unknown User"}
                       </h4>
-                      <p className="text-slate-600 mb-2">
-                        {member.email || member.user || "No email"}
-                      </p>
+                      <div className="flex items-center gap-2 mb-2">
+                        <button className="px-3 py-1 bg-slate-50 text-slate-600 rounded-lg shadow-sm hover:bg-slate-100 transition">
+                          {member.email || member.user || "No email"}
+                        </button>
+                        <span className="text-slate-400">|</span>
+                        <button className="px-3 py-1 bg-slate-50 text-slate-700 font-bold rounded-lg shadow-sm hover:bg-slate-100 transition">
+                          {member.position || "No position"}
+                        </button>
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
