@@ -16,7 +16,8 @@ before_script:
 trigger-deploy-ci:
   stage: trigger
   trigger:
-    project: dt15-cicd/ctuav-erp   # đổi thành namespace thật
+    # project: dt15-cicd/ctuav-erp   # đổi thành namespace thật
+    project: ctuav-erp/frappe-docker
     branch: main                 # nhánh của repo deploy_ci
     strategy: depend                  # chờ downstream xong
     forward:
