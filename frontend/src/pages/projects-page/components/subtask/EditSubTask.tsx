@@ -73,6 +73,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
     assign_to: '', // Added assign_to field
   });
 
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Get current assignment
@@ -108,12 +109,34 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
       
       return newData;
     });
+    
+    // Clear error when user starts typing
+    if (errors[field]) {
+      setErrors(prev => ({
+        ...prev,
+        [field]: ''
+      }));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!subtask) return;
+
+    // Validate dates
+    if (formData.start_date && formData.end_date) {
+      const startDate = new Date(formData.start_date);
+      const endDate = new Date(formData.end_date);
+      
+      if (startDate > endDate) {
+        setErrors({ end_date: 'End date must be after or equal to start date' });
+        toast.error("Invalid dates", {
+          description: "Start date must be before or equal to end date.",
+        });
+        return;
+      }
+    }
 
     setIsSubmitting(true);
     try {
@@ -151,6 +174,9 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
       toast.success("SubTask updated successfully", {
         description: `SubTask "${formData.subject}" has been updated.`,
       });
+      
+      // Clear any errors
+      setErrors({});
       
       if (onSuccess) {
         onSuccess();
@@ -192,6 +218,7 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
         assign_to: currentAssignment, // Reset to current assignment
       });
     }
+    setErrors({});
     onClose();
   };
 
@@ -263,7 +290,11 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
                 value={formData.start_date}
                 onChange={(e) => handleInputChange('start_date', e.target.value)}
                 disabled={isSubmitting}
+                className={errors.start_date ? 'border-red-500' : ''}
               />
+              {errors.start_date && (
+                <p className="text-sm text-red-600 mt-1">{errors.start_date}</p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -274,7 +305,11 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
                 value={formData.end_date}
                 onChange={(e) => handleInputChange('end_date', e.target.value)}
                 disabled={isSubmitting}
+                className={errors.end_date ? 'border-red-500' : ''}
               />
+              {errors.end_date && (
+                <p className="text-sm text-red-600 mt-1">{errors.end_date}</p>
+              )}
             </div>
           </div>
 
