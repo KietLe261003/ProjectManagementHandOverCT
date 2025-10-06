@@ -27,3 +27,7 @@ trigger-deploy-ci:
     TARGET_BRANCH: $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
     APP_NAME: "ctuav-erp"
     IMAGE_APP: "ctuav-erp:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_COMMIT_TITLE =~ /(?i)merge/'
+    # - if: '$CI_COMMIT_TITLE =~ /(?i)merge/'
+    - when: never
