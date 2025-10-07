@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { useFrappeGetDocList, useFrappeGetDoc } from 'frappe-react-sdk';
 import type { Team } from '@/types/Todo/Team';
 import type { Project } from '@/types/Projects/Project';
+import { AssignTaskToUser } from './AssignTaskToUser';
 
 interface AdminTasksViewProps {
   teamDataError: any;
@@ -378,7 +379,7 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
       </div>
     );
   }
-
+ const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   return (
     <div className="admin-view">
       {/* Dashboard Statistics Section */}
@@ -611,9 +612,29 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                             {member?.name.charAt(0).toUpperCase()}
                           </div>
                           <div>
-                            <h3 className="font-semibold text-slate-800">{member?.name}</h3>
-                            <p className="text-sm text-slate-500">Công việc được giao: {selectedMemberTasks.length}</p>
+                            <h3 className="font-semibold text-slate-800">
+                              {member?.name}
+                            </h3>
+                            <p className="text-sm text-slate-500">
+                              Công việc được giao: {selectedMemberTasks.length}
+                            </p>
                           </div>
+                          <button
+                            className="ml-4 px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm"
+                            onClick={() => setAssignDialogOpen(true)}
+                          >
+                            Giao việc cho {member.name}
+                          </button>
+                          <AssignTaskToUser
+                            isOpen={assignDialogOpen}
+                            onClose={() => setAssignDialogOpen(false)}
+                            preselectedUser={{
+                              id: member.id,
+                              name: member.name,
+                            }}
+                            teamFilter={null}
+                            onSuccess={() => setAssignDialogOpen(false)}
+                          />
                         </div>
 
                         {/* Task filters */}
@@ -638,7 +659,9 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                           >
                             <option value="">Tất cả trạng thái</option>
                             {uniqueStatuses.map((status: any) => (
-                              <option key={status} value={status}>{status}</option>
+                              <option key={status} value={status}>
+                                {status}
+                              </option>
                             ))}
                           </select>
                           <select
@@ -651,7 +674,9 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                           >
                             <option value="">Tất cả loại</option>
                             {uniqueTypes.map((type: any) => (
-                              <option key={type} value={type}>{type}</option>
+                              <option key={type} value={type}>
+                                {type}
+                              </option>
                             ))}
                           </select>
                         </div>
@@ -662,30 +687,48 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                         <table className="w-full">
                           <thead className="bg-slate-50 sticky top-0">
                             <tr>
-                              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Công việc</th>
-                              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Dự án</th>
-                              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Loại</th>
-                              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Hạn chót</th>
-                              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Trạng thái</th>
+                              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                                Công việc
+                              </th>
+                              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                                Dự án
+                              </th>
+                              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                                Loại
+                              </th>
+                              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                                Hạn chót
+                              </th>
+                              <th className="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+                                Trạng thái
+                              </th>
                             </tr>
                           </thead>
                           <tbody className="bg-white divide-y divide-slate-200">
                             {isLoading ? (
                               <tr>
-                                <td colSpan={5} className="px-4 py-8 text-center">
+                                <td
+                                  colSpan={5}
+                                  className="px-4 py-8 text-center"
+                                >
                                   <div className="flex items-center justify-center">
                                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
-                                    <span className="ml-2 text-slate-500">Đang tải...</span>
+                                    <span className="ml-2 text-slate-500">
+                                      Đang tải...
+                                    </span>
                                   </div>
                                 </td>
                               </tr>
                             ) : paginatedTasks.length === 0 ? (
                               <tr>
-                                <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                                  {filteredTasks.length === 0 && selectedMemberTasks.length === 0 
+                                <td
+                                  colSpan={5}
+                                  className="px-4 py-8 text-center text-slate-500"
+                                >
+                                  {filteredTasks.length === 0 &&
+                                  selectedMemberTasks.length === 0
                                     ? "Thành viên này chưa có công việc nào."
-                                    : "Không tìm thấy công việc phù hợp với bộ lọc."
-                                  }
+                                    : "Không tìm thấy công việc phù hợp với bộ lọc."}
                                 </td>
                               </tr>
                             ) : (
@@ -709,11 +752,14 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                                   </td>
                                   <td className="px-4 py-3">
                                     <span className="text-sm text-slate-600 truncate block max-w-[100px]">
-                                      {task.project || task.project_name || 'N/A'}
+                                      {task.project ||
+                                        task.project_name ||
+                                        "N/A"}
                                     </span>
                                   </td>
                                   <td className="px-4 py-3">
-                                    {task.type === 'SubTask' || task.referenceType === 'SubTask' ? (
+                                    {task.type === "SubTask" ||
+                                    task.referenceType === "SubTask" ? (
                                       <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
                                         SubTask
                                       </span>
@@ -723,9 +769,17 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                                       </span>
                                     )}
                                   </td>
-                                  <td className="px-4 py-3 whitespace-nowrap">{formatDate(task.dueDate).display}</td>
+                                  <td className="px-4 py-3 whitespace-nowrap">
+                                    {formatDate(task.dueDate).display}
+                                  </td>
                                   <td className="px-4 py-3">
-                                    <span className={`status-badge ${getStatusColor(task.status)}`}>{task.status}</span>
+                                    <span
+                                      className={`status-badge ${getStatusColor(
+                                        task.status
+                                      )}`}
+                                    >
+                                      {task.status}
+                                    </span>
                                   </td>
                                 </tr>
                               ))
@@ -733,16 +787,24 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                           </tbody>
                         </table>
                       </div>
-                      
+
                       {/* Task Pagination */}
                       {totalTaskPages > 1 && (
                         <div className="mt-4 flex items-center justify-between">
                           <div className="text-sm text-slate-500">
-                            Hiển thị {((currentTaskPage - 1) * tasksPerPage) + 1} - {Math.min(currentTaskPage * tasksPerPage, filteredTasks.length)} trong số {filteredTasks.length} công việc
+                            Hiển thị {(currentTaskPage - 1) * tasksPerPage + 1}{" "}
+                            -{" "}
+                            {Math.min(
+                              currentTaskPage * tasksPerPage,
+                              filteredTasks.length
+                            )}{" "}
+                            trong số {filteredTasks.length} công việc
                           </div>
                           <div className="flex items-center gap-2">
                             <button
-                              onClick={() => setCurrentTaskPageSafe(currentTaskPage - 1)}
+                              onClick={() =>
+                                setCurrentTaskPageSafe(currentTaskPage - 1)
+                              }
                               disabled={currentTaskPage === 1}
                               className="px-3 py-1 text-sm bg-slate-100 text-slate-700 rounded hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
                             >
@@ -752,7 +814,9 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                               {currentTaskPage} / {totalTaskPages}
                             </span>
                             <button
-                              onClick={() => setCurrentTaskPageSafe(currentTaskPage + 1)}
+                              onClick={() =>
+                                setCurrentTaskPageSafe(currentTaskPage + 1)
+                              }
                               disabled={currentTaskPage === totalTaskPages}
                               className="px-3 py-1 text-sm bg-slate-100 text-slate-700 rounded hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
                             >

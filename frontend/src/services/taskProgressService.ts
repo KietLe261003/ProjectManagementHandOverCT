@@ -61,14 +61,11 @@ export class TaskProgressService {
         });
         
         // Signal that task progress has been updated (for realtime phase progress update)
-        console.log(`Task ${taskName} progress updated to ${averageProgress}%, signaling phase progress update...`);
         localStorage.setItem('task_progress_updated', taskName);
         window.dispatchEvent(new StorageEvent('storage', {
           key: 'task_progress_updated',
           newValue: taskName
         }));
-        
-        console.log(`Task ${taskName} progress updated to ${averageProgress}%`);
         return averageProgress;
       } catch (error) {
         console.error('Error calculating task progress:', error);
@@ -106,7 +103,6 @@ export class TaskProgressService {
         });
 
         // Signal that task progress has been updated (for realtime phase progress update)
-        console.log(`Task ${taskName} status/progress updated, signaling phase progress update...`);
         localStorage.setItem('task_progress_updated', taskName);
         window.dispatchEvent(new StorageEvent('storage', {
           key: 'task_progress_updated',
@@ -150,7 +146,6 @@ export class TaskProgressService {
         });
 
         // Signal that task progress has been updated (for realtime phase progress update)
-        console.log(`Task ${taskName} manual progress updated to ${progress}%, signaling phase progress update...`);
         localStorage.setItem('task_progress_updated', taskName);
         window.dispatchEvent(new StorageEvent('storage', {
           key: 'task_progress_updated',

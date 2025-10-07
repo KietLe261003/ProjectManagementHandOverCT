@@ -1,5 +1,4 @@
 import type { Project } from '@/types/Projects/Project';
-import { formatCurrency } from '@/utils/formatCurrency';
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ProjectActions from './ProjectActions';
@@ -23,9 +22,7 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
     setTimeout(() => {
       setLastUpdatedProject(null);
     }, 5000);
-    
-    console.log('handleProjectUpdated called, about to refresh data...');
-    
+        
     // Force invalidate all Project cache
     globalMutate(
       (key) => typeof key === "string" && key.includes("Project"),
@@ -39,16 +36,11 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
     
     // Immediately call refresh without delay
     if (onProjectsChange) {
-      console.log('Calling onProjectsChange to refresh data immediately');
       onProjectsChange();
-    } else {
-      console.log('onProjectsChange is not available');
-    }
-    
+    } 
     // Also try after small delay as backup
     setTimeout(() => {
       if (onProjectsChange) {
-        console.log('Calling onProjectsChange again as backup');
         onProjectsChange();
       }
     }, 100);
@@ -84,6 +76,19 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
     }
   };
 
+  const getPriorityColor = (priority?: string) => {
+    switch (priority) {
+      case 'High':
+        return 'bg-red-100 text-red-800';
+      case 'Medium':
+        return 'bg-yellow-100 text-yellow-800';
+      case 'Low':
+        return 'bg-green-100 text-green-800';
+      default:
+        return 'bg-gray-100 text-gray-800';
+    }
+  };
+
   
 
   const formatDate = (dateString?: string | null) => {
@@ -97,22 +102,28 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '320px' }}>
                 Project
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '280px' }}>
+                Team
+              </th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '100px' }}>
+                Type
+              </th>
+              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '100px' }}>
+                Priority
+              </th>
+              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '110px' }}>
                 Status
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '130px' }}>
                 Progress
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Budget
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '150px' }}>
+                Date
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Deadline
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider" style={{ width: '90px' }}>
                 Actions
               </th>
             </tr>
@@ -135,8 +146,8 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
                         </span>
                       </div>
                     </div>
-                    <div className="ml-4" style={{ maxWidth: '300px' }}>
-                      <div 
+                    <div className="ml-4">
+                      <div
                         className="text-sm font-medium text-gray-900 cursor-help"
                         title={project.project_name} // Always show full name on hover
                         style={{
@@ -147,36 +158,74 @@ const ProjectListViewCard: React.FC<ProjectListViewCardProps> = ({ projects, onP
                       >
                         {project.project_name}
                       </div>
-                      <div className="text-sm text-gray-500">
-                        {project.project_type || 'N/A'}
+                      <div 
+                        className="text-sm text-gray-500"
+                        style={{
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis'
+                        }}
+                        title={project.customer || 'N/A'}
+                      >
+                        {project.customer || 'N/A'}
                       </div>
                     </div>
                   </div>
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap">
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <div 
+                    className="cursor-help"
+                    title={project.team || 'N/A'}
+                    style={{
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis'
+                    }}
+                  >
+                    {project.team || 'N/A'}
+                  </div>
+                </td>
+                <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <div 
+                    title={project.project_type || 'N/A'}
+                    style={{
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis'
+                    }}
+                  >
+                    {project.project_type || 'N/A'}
+                  </div>
+                </td>
+                <td className="px-4 py-4 whitespace-nowrap text-center">
+                  <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(project.priority)}`}>
+                    {project.priority || 'Medium'}
+                  </span>
+                </td>
+                <td className="px-4 py-4 whitespace-nowrap text-center">
                   <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(project.status)}`}>
                     {project.status || 'Open'}
                   </span>
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div className="flex items-center">
+                <td className="px-4 py-4 whitespace-nowrap">
+                  <div className="flex items-center justify-center">
                     <div className="w-16 bg-gray-200 rounded-full h-2">
                       <div 
                         className="bg-blue-600 h-2 rounded-full" 
                         style={{ width: `${project.percent_complete || 0}%` }}
                       ></div>
                     </div>
-                    <span className="ml-2 text-sm text-gray-600">{project.percent_complete || 0}%</span>
+                    <span className="ml-2 text-xs text-gray-600">{project.percent_complete || 0}%</span>
                   </div>
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {formatCurrency(project.estimated_costing)}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {formatDate(project.expected_end_date)}
+                <td className="px-4 py-4 whitespace-nowrap text-xs text-gray-500">
+                  <div>
+                    <div className="text-sm font-medium text-black-700">Start: {formatDate(project.expected_start_date) || 'N/A'}</div>
+                    <div className="text-sm font-medium text-black-700">End: {formatDate(project.expected_end_date) || 'N/A'}</div>
+                  </div>
                 </td>
                 <td 
-                  className="px-6 py-4 whitespace-nowrap text-sm text-gray-500"
+                  className="px-4 py-4 whitespace-nowrap text-center"
                   onClick={(e) => e.stopPropagation()} // Prevent row click when clicking actions
                 >
                   <ProjectActions 

@@ -6,7 +6,6 @@ import { Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -15,7 +14,26 @@ import { useProjectUsers } from '@/services/projectUsersService';
 import { useSubTaskAssignment } from '@/services/subTaskService';
 import { useTaskProgressCalculation } from '@/services/taskProgressService';
 import { toast } from "sonner";
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
 
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 interface CreateSubTaskProps {
   isOpen: boolean;
   onClose: () => void;
@@ -37,6 +55,9 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
     priority: 'Medium',
     status: 'Open',
     task: parentTask || '',
+    start_date: '',
+    end_date: '',
+    progress: 0,
     assign_to: '' // Added assign_to field
   });
 
@@ -50,11 +71,20 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
   // Fetch project users for assignment dropdown
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
 
-  const handleInputChange = (field: string, value: string) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+  const handleInputChange = (field: string, value: string | number) => {
+    setFormData(prev => {
+      const newData = {
+        ...prev,
+        [field]: value
+      };
+      
+      // Auto-set progress to 100% when status is changed to "Completed"
+      if (field === 'status' && value === 'Completed') {
+        newData.progress = 100;
+      }
+      
+      return newData;
+    });
     
     // Clear error when user starts typing
     if (errors[field]) {
@@ -74,6 +104,16 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
 
     if (!formData.task.trim()) {
       newErrors.task = 'Parent task is required';
+    }
+
+    // Validate dates
+    if (formData.start_date && formData.end_date) {
+      const startDate = new Date(formData.start_date);
+      const endDate = new Date(formData.end_date);
+      
+      if (startDate > endDate) {
+        newErrors.end_date = 'End date must be after or equal to start date';
+      }
     }
 
     setErrors(newErrors);
@@ -123,6 +163,9 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
         priority: 'Medium',
         status: 'Open',
         task: parentTask || '',
+        start_date: '',
+        end_date: '',
+        progress: 0,
         assign_to: ''
       });
       setErrors({});
@@ -161,6 +204,9 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
       priority: 'Medium',
       status: 'Open',
       task: parentTask || '',
+      start_date: '',
+      end_date: '',
+      progress: 0,
       assign_to: ''
     });
     setErrors({});
@@ -175,14 +221,6 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
             <span className="text-2xl">📌</span>
             Create New SubTask
           </DialogTitle>
-          <DialogDescription>
-            Create a new subtask for project: <strong>{projectName}</strong>
-            {parentTask && (
-              <span className="block mt-1">
-                Parent Task: <strong>{parentTask}</strong>
-              </span>
-            )}
-          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -201,35 +239,97 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
                 <p className="text-sm text-red-600 mt-1">{errors.subject}</p>
               )}
             </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className='flex flex-col gap-4'>
+                <Label htmlFor="status">Status</Label>
+                <select
+                  id="status"
+                  value={formData.status}
+                  onChange={(e) => handleInputChange('status', e.target.value)}
+                  disabled={isSubmitting || loading}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  <option value="Open">Open</option>
+                  <option value="Working">Working</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </div>
 
-            <div className='flex flex-col gap-4'>
-              <Label htmlFor="task">Parent Task *</Label>
-              <Input
-                id="task"
-                value={formData.task}
-                onChange={(e) => handleInputChange('task', e.target.value)}
-                placeholder="Enter parent task ID..."
-                className={errors.task ? 'border-red-500' : ''}
-                disabled={isSubmitting || loading}
-              />
-              {errors.task && (
-                <p className="text-sm text-red-600 mt-1">{errors.task}</p>
-              )}
-              <p className="text-sm text-gray-500 mt-1">
-                Enter the Task ID that this subtask belongs to
-              </p>
+              <div className='flex flex-col gap-4'>
+                <Label htmlFor="priority">Priority</Label>
+                <select
+                  id="priority"
+                  value={formData.priority}
+                  onChange={(e) => handleInputChange('priority', e.target.value)}
+                  disabled={isSubmitting || loading}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  <option value="Low">Low</option>
+                  <option value="Medium">Medium</option>
+                  <option value="High">High</option>
+                </select>
+              </div>
+            </div>
+            
+            {/* Date Range */}
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="start_date">Start Date</Label>
+                <Input
+                  id="start_date"
+                  type="date"
+                  value={formData.start_date}
+                  onChange={(e) => handleInputChange('start_date', e.target.value)}
+                  disabled={isSubmitting || loading}
+                  className={errors.start_date ? 'border-red-500' : ''}
+                />
+                {errors.start_date && (
+                  <p className="text-sm text-red-600 mt-1">{errors.start_date}</p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="end_date">End Date</Label>
+                <Input
+                  id="end_date"
+                  type="date"
+                  value={formData.end_date}
+                  onChange={(e) => handleInputChange('end_date', e.target.value)}
+                  disabled={isSubmitting || loading}
+                  className={errors.end_date ? 'border-red-500' : ''}
+                />
+                {errors.end_date && (
+                  <p className="text-sm text-red-600 mt-1">{errors.end_date}</p>
+                )}
+              </div>
             </div>
 
-            <div className='flex flex-col gap-4'>
-              <Label htmlFor="description">Description</Label>
-              <textarea
-                id="description"
-                value={formData.description}
-                onChange={(e) => handleInputChange('description', e.target.value)}
-                placeholder="Enter subtask description..."
-                rows={3}
+            {/* Progress */}
+            <div className="space-y-2">
+              <Label htmlFor="progress">Progress (%)</Label>
+              <Input
+                id="progress"
+                type="number"
+                min="0"
+                max="100"
+                value={formData.progress}
+                onChange={(e) => handleInputChange('progress', parseInt(e.target.value) || 0)}
+                placeholder="0"
                 disabled={isSubmitting || loading}
-                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </div>
+
+            <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
+              <Label htmlFor="description">Description</Label>
+              <CKEditor
+                editor={ClassicEditor as any}
+                data={formData.description}
+                disabled={isSubmitting}
+                onChange={(_, editor) => handleInputChange('description', editor.getData())}
+                config={{
+                  extraPlugins: [Base64UploadPlugin], 
+                }}
               />
             </div>
 
@@ -245,48 +345,16 @@ export const CreateSubTask: React.FC<CreateSubTaskProps> = ({
               >
                 <option value="">Select user...</option>
                 {projectUsers?.map((projectUser) => (
-                  <option 
-                    key={projectUser.name} 
-                    value={projectUser.user || projectUser.name}
-                  >
-                    {projectUser.user || projectUser.name}
+                  <option key={projectUser.user || projectUser.name} value={projectUser.user || projectUser.name}>
+                    {projectUser.full_name || projectUser.name} 
+                    {projectUser.email && ` (${projectUser.email})`}
                   </option>
                 ))}
               </select>
               {usersLoading && <span className="text-sm text-gray-500">Loading users...</span>}
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className='flex flex-col gap-4'>
-                <Label htmlFor="priority">Priority</Label>
-                <select
-                  id="priority"
-                  value={formData.priority}
-                  onChange={(e) => handleInputChange('priority', e.target.value)}
-                  disabled={isSubmitting || loading}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                >
-                  <option value="Low">Low</option>
-                  <option value="Medium">Medium</option>
-                  <option value="High">High</option>
-                </select>
-              </div>
-
-              <div className='flex flex-col gap-4'>
-                <Label htmlFor="status">Status</Label>
-                <select
-                  id="status"
-                  value={formData.status}
-                  onChange={(e) => handleInputChange('status', e.target.value)}
-                  disabled={isSubmitting || loading}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                >
-                  <option value="Open">Open</option>
-                  <option value="Working">Working</option>
-                  <option value="Completed">Completed</option>
-                </select>
-              </div>
-            </div>
+            
           </div>
 
           {errors.submit && (

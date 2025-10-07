@@ -29,6 +29,19 @@ const ProjectListViewGrid: React.FC<ProjectListViewGridProps> = ({ projects, onP
     }
   };
 
+  const getPriorityColor = (priority?: string) => {
+    switch (priority) {
+      case 'High':
+        return 'bg-red-100 text-red-800';
+      case 'Medium':
+        return 'bg-yellow-100 text-yellow-800';
+      case 'Low':
+        return 'bg-green-100 text-green-800';
+      default:
+        return 'bg-gray-100 text-gray-800';
+    }
+  };
+
   
 
   return (
@@ -64,7 +77,24 @@ const ProjectListViewGrid: React.FC<ProjectListViewGridProps> = ({ projects, onP
                   />
                 </div>
               </div>
-              <p className="text-sm text-gray-600 mb-4">{project.project_type || 'N/A'}</p>
+              
+              {/* Team, Project Type, Priority */}
+              <div className="space-y-2 mb-4">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-500 font-medium">Team:</span>
+                  <span className="text-gray-700">{project.team || 'N/A'}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-500 font-medium">Project Type:</span>
+                  <span className="text-gray-700">{project.project_type || 'N/A'}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-500 font-medium">Priority:</span>
+                  <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(project.priority)}`}>
+                    {project.priority || 'Medium'}
+                  </span>
+                </div>
+              </div>
               
               {/* Progress */}
               <div className="mb-4">

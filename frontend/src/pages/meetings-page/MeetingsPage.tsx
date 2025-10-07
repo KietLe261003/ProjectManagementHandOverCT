@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Calendar, Clock, Users, MapPin, Plus, Video, FileText, CheckCircle } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Calendar, Clock, Users, MapPin, Plus, Video, FileText, CheckCircle, Search } from 'lucide-react';
 
 interface Meeting {
   id: string;
@@ -75,10 +75,35 @@ export const MeetingsPage: React.FC = () => {
   const [meetings] = useState<Meeting[]>(mockMeetings);
   const [selectedType, setSelectedType] = useState('all');
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(5);
 
-  const filteredMeetings = meetings.filter(meeting => 
-    selectedType === 'all' || meeting.type === selectedType
-  );
+  // Filter and search meetings
+  const filteredMeetings = useMemo(() => {
+    return meetings.filter(meeting => {
+      const matchesType = selectedType === 'all' || meeting.type === selectedType;
+      const matchesSearch = searchTerm === '' || 
+        meeting.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        meeting.project.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        meeting.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        meeting.attendees.some(attendee => attendee.toLowerCase().includes(searchTerm.toLowerCase()));
+      
+      return matchesType && matchesSearch;
+    });
+  }, [meetings, selectedType, searchTerm]);
+
+  // Pagination
+  const totalPages = Math.ceil(filteredMeetings.length / itemsPerPage);
+  const paginatedMeetings = useMemo(() => {
+    const startIndex = (currentPage - 1) * itemsPerPage;
+    return filteredMeetings.slice(startIndex, startIndex + itemsPerPage);
+  }, [filteredMeetings, currentPage, itemsPerPage]);
+
+  // Reset pagination when search or filter changes
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, selectedType]);
 
   const getTypeColor = (type: string) => {
     switch (type) {
@@ -213,26 +238,79 @@ export const MeetingsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filters */}
+      {/* Search and Filters */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center space-x-4">
-          <label className="text-sm font-medium text-gray-700">Loại cuộc họp:</label>
-          <select
-            value={selectedType}
-            onChange={(e) => setSelectedType(e.target.value)}
-            className="border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            {meetingTypes.map(type => (
-              <option key={type.value} value={type.value}>{type.label}</option>
-            ))}
-          </select>
+        <div className="flex flex-col md:flex-row gap-4">
+          {/* Search Bar */}
+          <div className="flex-1">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Tìm kiếm cuộc họp..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+          </div>
+          
+          {/* Type Filter */}
+          <div className="flex items-center space-x-2">
+            <label className="text-sm font-medium text-gray-700 whitespace-nowrap">Loại cuộc họp:</label>
+            <select
+              value={selectedType}
+              onChange={(e) => setSelectedType(e.target.value)}
+              className="border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            >
+              {meetingTypes.map(type => (
+                <option key={type.value} value={type.value}>{type.label}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Clear Filters */}
+          {(searchTerm || selectedType !== 'all') && (
+            <button
+              onClick={() => {
+                setSearchTerm('');
+                setSelectedType('all');
+              }}
+              className="px-3 py-2 text-sm text-gray-600 hover:text-gray-800 underline whitespace-nowrap"
+            >
+              Xóa bộ lọc
+            </button>
+          )}
+        </div>
+        
+        {/* Results Count */}
+        <div className="mt-4 text-sm text-gray-600">
+          Hiển thị {filteredMeetings.length} cuộc họp
+          {searchTerm && (
+            <span> cho "{searchTerm}"</span>
+          )}
         </div>
       </div>
 
       {/* Meetings Content */}
       {viewMode === 'list' ? (
         <div className="space-y-4">
-          {filteredMeetings.map((meeting) => (
+          {paginatedMeetings.length === 0 ? (
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
+              <div className="text-gray-400 mb-4">
+                <Calendar className="h-12 w-12 mx-auto" />
+              </div>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">Không tìm thấy cuộc họp</h3>
+              <p className="text-gray-500">
+                {searchTerm 
+                  ? "Thay đổi từ khóa tìm kiếm hoặc bộ lọc để xem kết quả khác"
+                  : "Chưa có cuộc họp nào được tạo"
+                }
+              </p>
+            </div>
+          ) : (
+            <>
+              {paginatedMeetings.map((meeting) => (
             <div key={meeting.id} className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
               <div className="flex justify-between items-start">
                 <div className="flex-1">
@@ -297,6 +375,38 @@ export const MeetingsPage: React.FC = () => {
               </div>
             </div>
           ))}
+              
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm text-gray-500">
+                      Hiển thị {((currentPage - 1) * itemsPerPage) + 1} - {Math.min(currentPage * itemsPerPage, filteredMeetings.length)} trong số {filteredMeetings.length} cuộc họp
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                        disabled={currentPage === 1}
+                        className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Trước
+                      </button>
+                      <span className="text-sm text-gray-600">
+                        {currentPage} / {totalPages}
+                      </span>
+                      <button
+                        onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                        disabled={currentPage === totalPages}
+                        className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Sau
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">

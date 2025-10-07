@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CreateProjectPhase } from './phase/CreateProjectPhase';
 import { usePhaseProgressAutoUpdate } from '@/hooks/usePhaseProgressAutoUpdate';
+import { CreateTask } from './task/CreateTask';
 
 interface ProjectTaskManagementProps {
   projectName: string;
@@ -22,6 +23,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set());
   const [isCreatePhaseModalOpen, setIsCreatePhaseModalOpen] = useState(false);
   const [phasesWithTasks, setPhasesWithTasks] = useState<any[]>([]);
+  const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
 
   // Fetch project phases list first
   const { data: phasesList, isLoading: phasesLoading, mutate: mutatePhases } = useFrappeGetDocList('project_phase', {
@@ -46,7 +48,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
 
   // Fetch subtasks only for tasks that are in phases
   const { data: subtasks, isLoading: subtasksLoading, mutate: mutateSubtasks } = useFrappeGetDocList('SubTask', {
-    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description'],
+    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description','priority'],
     filters: phaseTaskNames.length > 0 ? [['task', 'in', phaseTaskNames]] : [['task', '=', 'dummy-non-existent-task']],
     orderBy: { field: 'start_date', order: 'asc' },
     limit: 0 // Get subtasks only for phase tasks
@@ -223,14 +225,25 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between">
         <h3 className="text-xl font-semibold text-gray-900">Project Phases</h3>
-        <Button 
-          size="sm" 
-          className="flex items-center gap-2"
-          onClick={() => setIsCreatePhaseModalOpen(true)}
-        >
-          <Plus className="h-4 w-4" />
-          Add Phase
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button 
+            size="sm" 
+            variant="outline"
+            className="flex items-center gap-2"
+            onClick={() => setIsCreateTaskModalOpen(true)}
+          >
+            <Plus className="h-4 w-4" />
+            Add Task
+          </Button>
+          <Button 
+            size="sm" 
+            className="flex items-center gap-2"
+            onClick={() => setIsCreatePhaseModalOpen(true)}
+          >
+            <Plus className="h-4 w-4" />
+            Add Phase
+          </Button>
+        </div>
       </div>
 
       {/* Phase Tree */}
@@ -255,7 +268,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
               <div key={phase.name}>
                 {/* Phase Row */}
                 <div 
-                  className="bg-white hover:bg-gray-50 transition-colors cursor-pointer"
+                  className="bg-white hover:bg-blue-50 transition-colors cursor-pointer group"
                   onClick={() => togglePhase(phase.name)}
                   onDoubleClick={() => onViewPhaseDetails && onViewPhaseDetails(phase)}
                 >
@@ -283,11 +296,17 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                         <div className="mr-2 p-1 flex-shrink-0 w-6 h-6"></div>
                       )}
                       <div className="flex-1 min-w-0">
-                        <div className="font-medium text-blue-900 text-lg truncate">
+                        <div 
+                          className="font-medium text-blue-900 text-lg truncate group-hover:text-blue-700 transition-colors"
+                          title={phase.subject || phase.name}
+                        >
                           {phase.subject || phase.name}
                         </div>
                         {phase.details && (
-                          <p className="text-sm text-gray-600 mt-1 truncate">
+                          <p 
+                            className="text-sm text-gray-600 mt-1 truncate group-hover:text-gray-700 transition-colors"
+                            title={phase.details}
+                          >
                             {phase.details}
                           </p>
                         )}
@@ -363,11 +382,11 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                         <div key={`phase-task-${index}`}>
                           {/* Phase Task Row */}
                           <div 
-                            className="grid grid-cols-12 gap-4 py-3 px-12 border-b border-green-100 items-center hover:bg-green-50 cursor-pointer"
+                            className="grid grid-cols-12 gap-4 py-3 px-12 border-b border-green-100 items-center hover:bg-green-100 cursor-pointer group transition-colors"
                             onClick={() => hasSubtasks && toggleTask(phaseTask.task)}
                             onDoubleClick={() => onViewTaskDetails && onViewTaskDetails(displayTask)}
                           >
-                            <div className="col-span-3 flex items-center text-green-900">
+                            <div className="col-span-3 flex items-center text-green-900 group-hover:text-green-700 transition-colors">
                               {hasSubtasks && (
                                 <button
                                   className="mr-2 p-1 hover:bg-gray-100 rounded transition-colors flex-shrink-0"
@@ -388,7 +407,10 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                               {!hasSubtasks && (
                                 <div className="mr-2 p-1 flex-shrink-0 w-6 h-6"></div>
                               )}
-                              <span className="truncate">
+                              <span 
+                                className="truncate font-medium"
+                                title={displayTask.subject || phaseTask.task}
+                              >
                                 {displayTask.subject || phaseTask.task}
                               </span>
                             </div>
@@ -434,14 +456,17 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                               {taskSubtasks.map((subtask: any, subIndex: number) => (
                                 <div 
                                   key={`subtask-${subIndex}`}
-                                  className="grid grid-cols-12 gap-4 py-2 px-16 border-b border-yellow-100 items-center hover:bg-yellow-50 cursor-pointer"
+                                  className="grid grid-cols-12 gap-4 py-2 px-16 border-b border-yellow-100 items-center hover:bg-yellow-100 cursor-pointer group transition-colors"
                                   onDoubleClick={() => {
                                     if (onViewSubTaskDetails) {
                                       onViewSubTaskDetails(subtask);
                                     }
                                   }}
                                 >
-                                  <div className="col-span-3 text-gray-700 text-sm truncate">
+                                  <div 
+                                    className="col-span-3 text-gray-700 text-sm truncate pl-9 group-hover:text-gray-900 font-medium transition-colors"
+                                    title={subtask.subject}
+                                  >
                                     {subtask.subject}
                                   </div>
                                   <div className="col-span-1 text-center">
@@ -450,7 +475,11 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                                     </span>
                                   </div>
                                   <div className="col-span-1 text-center">
-                                    {/* Subtasks typically don't have priority */}
+                                     {subtask.priority && (
+                                        <span className={`px-1 py-1 text-xs font-semibold rounded-full ${getPriorityColor(subtask.priority)}`}>
+                                          {subtask.priority}
+                                        </span>
+                                      )} 
                                   </div>
                                   <div className="col-span-1 text-center">
                                     <div className="flex items-center justify-center">
@@ -520,6 +549,18 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
           <div className="text-sm text-purple-600">Total Subtasks</div>
         </div>
       </div>
+      {/* Create Task Modal */}
+      <CreateTask
+        isOpen={isCreateTaskModalOpen}
+        onClose={() => setIsCreateTaskModalOpen(false)}
+        projectName={projectName}
+        onSuccess={async () => {
+          // Refresh all data after task creation
+          await mutatePhases(); // Refresh phases data
+          await mutateTasks();   // Refresh tasks data
+          await mutateSubtasks(); // Refresh subtasks data
+        }}
+      />
 
       {/* Create Project Phase Modal */}
       <CreateProjectPhase

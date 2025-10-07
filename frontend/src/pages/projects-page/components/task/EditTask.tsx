@@ -2,13 +2,35 @@ import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { useFrappeGetDocList, useFrappeGetDoc, useFrappeAuth } from 'frappe-react-sdk';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { useFrappeGetDocList, useFrappeGetDoc, useFrappeAuth, useFrappeCreateDoc, useFrappeDeleteDoc } from 'frappe-react-sdk';
 import { useProjectUsers } from '@/services/projectUsersService';
 import { useUpdateTask, useTaskAssignment } from '@/services/taskService';
 import { useManualProgressUpdate, useTaskStatusProgressUpdate } from '@/services/taskProgressService';
 import { toast } from '@/utils/toastUtils';
+import { useUserRoles } from '@/hooks/useUserRoles';
+import { CreateProjectPhase } from '../phase/CreateProjectPhase';
+import { Link } from 'react-router-dom';
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
 
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 interface EditTaskProps {
   task: any;
   projectName: string; // Added projectName
@@ -29,24 +51,111 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   // Fetch project users for assignment dropdown
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
   
+  // Create a comprehensive mutate function for all data
+  const mutateAllData = async () => {
+    try {
+      await Promise.all([
+        mutateTaskTeamApprover(),
+        mutateExistingToDos(),
+        mutateSubtasks(),
+        mutateProjectData(),
+        mutateTeams(),
+        formData.approver ? mutateApproverInfo() : Promise.resolve()
+      ]);
+    } catch (error) {
+      console.error('Error refreshing data:', error);
+    }
+  };
+  
+  // Fetch teams for team selection
+  const { data: teams, isLoading: teamsLoading, mutate: mutateTeams } = useFrappeGetDocList('Team', {
+    fields: ['name', 'team', 'teamlead'],
+    orderBy: { field: 'team', order: 'asc' }
+  });
+  
+  // Fetch existing TaskTeam_Approver for this task
+  const { data: existingTaskTeamApprover, mutate: mutateTaskTeamApprover } = useFrappeGetDocList('TaskTeam_Approver', {
+    fields: ['name', 'task', 'team', 'approver'],
+    filters: [['task', '=', task?.name || '']],
+    limit: 1
+  });
+  
+  // Hooks for managing TaskTeam_Approver
+  const { createDoc: createTaskTeamApprover } = useFrappeCreateDoc();
+  const { deleteDoc: deleteTaskTeamApprover } = useFrappeDeleteDoc();
   // Fetch project data to validate dates
-  const { data: projectData } = useFrappeGetDoc('Project', projectName);
-
+  // console.log(projectName);
+  // console.log("#-------------------------------------------------------#");
+  const { data: projectData, mutate: mutateProjectData } = useFrappeGetDoc('Project', projectName);
+  // console.log(projectData);
+  const {roles}=useUserRoles();
+  const hasProjectManager = roles.includes('Project Manager') || roles.includes('Administrator');
   // Get project users for permission checking
   const projectUsersData = projectData?.users || [];
   
   // Fetch current ToDo assignments for this task
-  const { data: existingToDos } = useFrappeGetDocList('ToDo', {
+  const { data: existingToDos, mutate: mutateExistingToDos } = useFrappeGetDocList('ToDo', {
     fields: ['name', 'allocated_to'],
     filters: [['reference_type', '=', 'Task'], ['reference_name', '=', task?.name || '']],
   });
   
   // Fetch subtasks to check if task has subtasks
-  const { data: subtasks } = useFrappeGetDocList('SubTask', {
+  const { data: subtasks, mutate: mutateSubtasks } = useFrappeGetDocList('SubTask', {
     fields: ['name'],
     filters: [['task', '=', task?.name || '']],
     limit: 1
   });
+
+  // Fetch project phases for selection
+  const { data: projectPhases, isLoading: phasesLoading, mutate: mutatePhases } = useFrappeGetDocList('project_phase', {
+    fields: ['name', 'subject', 'status', 'start_date', 'end_date'],
+    filters: [['project', '=', projectName]],
+    orderBy: { field: 'start_date', order: 'asc' },
+    limit: 0 // Get all phases
+  });
+
+  // State to track current phase of the task
+  const [currentTaskPhase, setCurrentTaskPhase] = useState('');
+
+  // Effect to find current phase of the task by checking each phase's tasks child table
+  useEffect(() => {
+    const findTaskCurrentPhase = async () => {
+      if (!task?.name || !projectPhases || projectPhases.length === 0) {
+        setCurrentTaskPhase('');
+        return;
+      }
+
+      try {
+        // Check each phase to find which one contains our task
+        for (const phase of projectPhases) {
+          try {
+            const response = await fetch(`/api/resource/project_phase/${phase.name}`);
+            if (response.ok) {
+              const phaseData = await response.json();
+              const phaseTasks = phaseData?.data?.tasks || [];
+              
+              // Check if this phase contains our task
+              const taskFound = phaseTasks.find((phaseTask: any) => phaseTask.task === task.name);
+              if (taskFound) {
+                setCurrentTaskPhase(phase.name);
+                return;
+              }
+            }
+          } catch (error) {
+            console.error(`Could not fetch phase ${phase.name}:`, error);
+          }
+        }
+        
+        // If task not found in any phase, set to empty
+        setCurrentTaskPhase('');
+      } catch (error) {
+        console.error('Error finding task phase:', error);
+        setCurrentTaskPhase('');
+      }
+    };
+
+    findTaskCurrentPhase();
+  }, [task?.name, projectPhases]);
 
   // Check if current user can change task status to Completed
   const canMarkAsCompleted = () => {
@@ -65,6 +174,9 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
     if (currentUserInProject?.project_status === 'Project Manager (Owner Substitute)') {
       return true;
     }
+    if (hasProjectManager) {
+      return true;
+    }
 
     return false;
   };
@@ -78,10 +190,19 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
     progress: 0,
     description: '',
     assign_to: '', // Added assign_to field
+    selectedPhase: '', // Added phase selection field
+    team: '',
+    approver: ''
   });
 
   // State để track task có subtasks hay không
   const [hasSubtasks, setHasSubtasks] = useState(false);
+
+  // Fetch approver user info if available
+  const { data: approverInfo, mutate: mutateApproverInfo } = useFrappeGetDoc('User', formData.approver || undefined, {
+    fields: ['name', 'full_name', 'email'],
+  });
+  const [isCreatePhaseModalOpen, setIsCreatePhaseModalOpen] = useState(false);
 
   // Update form data when task changes
   useEffect(() => {
@@ -89,8 +210,11 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
       // Find current assignment from existing ToDos
       const currentAssignment = existingToDos?.[0]?.allocated_to || '';
       
+      // Get current team and approver from TaskTeam_Approver
+      const currentTaskTeam = existingTaskTeamApprover?.[0];
+      
       // Strip HTML tags from description
-      const cleanDescription = task.description ? task.description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() : '';
+      const cleanDescription = task.description;
       
       setFormData({
         subject: task.subject || '',
@@ -101,9 +225,12 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         progress: task.progress || 0,
         description: cleanDescription,
         assign_to: currentAssignment,
+        team: currentTaskTeam?.team || '',
+        approver: currentTaskTeam?.approver || '',
+        selectedPhase: currentTaskPhase, // Use currentTaskPhase instead
       });
     }
-  }, [task, existingToDos]);
+  }, [task, existingToDos, existingTaskTeamApprover, currentTaskPhase]); // Updated dependency
 
   // Check if task has subtasks when subtasks data changes
   useEffect(() => {
@@ -115,6 +242,22 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
       ...prev,
       [field]: value
     }));
+  };
+
+  // Special handler for team selection with auto-approver population
+  const handleTeamChange = async (teamName: string) => {
+    const selectedTeam = teams?.find(team => team.team === teamName);
+    
+    setFormData(prev => ({
+      ...prev,
+      team: teamName,
+      approver: selectedTeam?.teamlead || ''
+    }));
+
+    // Refresh approver info if available
+    if (selectedTeam?.teamlead) {
+      setTimeout(() => mutateApproverInfo(), 100);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -194,11 +337,115 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
           }
         }
       }
+
+      // Handle TaskTeam_Approver changes
+      const currentTaskTeam = existingTaskTeamApprover?.[0];
+      const currentTeam = currentTaskTeam?.team || '';
+      const currentApprover = currentTaskTeam?.approver || '';
+      const newTeam = formData.team;
+      const newApprover = formData.approver;
+
+      if (currentTeam !== newTeam || currentApprover !== newApprover) {
+        // Delete existing TaskTeam_Approver if exists
+        if (currentTaskTeam) {
+          try {
+            await deleteTaskTeamApprover('TaskTeam_Approver', currentTaskTeam.name);
+            await mutateTaskTeamApprover(); // Refresh data
+          } catch (deleteError) {
+            console.error('Error deleting TaskTeam_Approver:', deleteError);
+          }
+        }
+
+        // Create new TaskTeam_Approver if team is provided
+        if (newTeam && newApprover) {
+          try {
+            await createTaskTeamApprover('TaskTeam_Approver', {
+              task: task.name,
+              team: newTeam,
+              approver: newApprover
+            });
+            await mutateTaskTeamApprover(); // Refresh data
+          } catch (createError) {
+            console.error('Error creating TaskTeam_Approver:', createError);
+          }
+        }
+      }
+
+      // Handle phase changes
+      const newPhase = formData.selectedPhase;
+
+      if (currentTaskPhase !== newPhase) {
+        try {
+          // Remove task from old phase by updating the parent project_phase document
+          if (currentTaskPhase) {
+            // Get the current phase document using fetch
+            const currentPhaseResponse = await fetch(`/api/resource/project_phase/${currentTaskPhase}`);
+            const currentPhaseData = await currentPhaseResponse.json();
+            
+            if (currentPhaseData?.data?.tasks) {
+              // Filter out the current task from the tasks array
+              const updatedTasks = currentPhaseData.data.tasks.filter(
+                (phaseTask: any) => phaseTask.task !== task.name
+              );
+              // Update the phase document with the filtered tasks using fetch
+              await fetch(`/api/resource/project_phase/${currentTaskPhase}`, {
+                method: 'PUT',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  tasks: updatedTasks
+                })
+              });
+            }
+          }
+
+          // Add task to new phase by updating the parent document
+          if (newPhase) {
+            // Get the new phase document using fetch
+            const newPhaseResponse = await fetch(`/api/resource/project_phase/${newPhase}`);
+            const newPhaseData = await newPhaseResponse.json();
+            const existingTasks = newPhaseData?.data?.tasks || [];
+            
+            // Add the new task to the existing tasks array
+            const newPhaseTask = {
+              task: task.name,
+              subject: formData.subject,
+              start_date: formData.exp_start_date || null,
+              end_date: formData.exp_end_date || null,
+              status: formData.status || 'Open'
+            };
+            
+            // Update the phase document with the new task added using fetch
+            await fetch(`/api/resource/project_phase/${newPhase}`, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                tasks: [...existingTasks, newPhaseTask]
+              })
+            });
+          }
+        } catch (phaseError) {
+          console.error('Error updating task phase:', phaseError);
+          toast.error("Failed to update task phase", {
+            description: "The task was updated but phase linking failed. Please try again.",
+          });
+        }
+      }
       
       // Show success message
+      const teamApproverInfo = formData.team && formData.approver 
+        ? ` with team "${formData.team}" and approver "${approverInfo?.full_name || formData.approver}"`
+        : '';
+        
       toast.success("Task updated successfully", {
-        description: `Task "${formData.subject}" has been updated.`,
+        description: `Task "${formData.subject}" has been updated${teamApproverInfo}.`,
       });
+
+      // Refresh all data after successful update
+      await mutateAllData();
       
       if (onSuccess) {
         onSuccess();
@@ -230,6 +477,9 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
     if (task) {
       const currentAssignment = existingToDos?.[0]?.allocated_to || '';
       
+      // Get current team and approver from TaskTeam_Approver
+      const currentTaskTeam = existingTaskTeamApprover?.[0];
+      
       // Strip HTML tags from description
       const cleanDescription = task.description ? task.description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() : '';
       
@@ -242,6 +492,9 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         progress: task.progress || 0,
         description: cleanDescription,
         assign_to: currentAssignment,
+        team: currentTaskTeam?.team || '',
+        approver: currentTaskTeam?.approver || '',
+        selectedPhase: currentTaskPhase, // Use currentTaskPhase instead of empty string
       });
     }
     onClose();
@@ -249,11 +502,21 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Edit Task</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+          <span>Edit Task</span>
+          <span className="text-gray-500">
+            Project Name:{" "}
+            <Link
+              to={`/projects/${projectName}`}
+              className="font-semibold text-blue-600 hover:underline cursor-pointer"
+            >
+              {projectData?.project_name || projectName}
+            </Link>
+          </span>
+        </DialogTitle>
         </DialogHeader>
-        
         {/* Loading overlay */}
         {isSubmitting && (
           <div className="absolute inset-0 bg-white/80 flex items-center justify-center z-50 rounded-lg">
@@ -263,7 +526,6 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
             </div>
           </div>
         )}
-        
         <form onSubmit={handleSubmit} className={`space-y-4${isSubmitting ? ' pointer-events-none' : ''}`}>
           {/* Subject */}
           <div className="space-y-2">
@@ -307,7 +569,6 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
                 <option value="High">High</option>
-                <option value="Urgent">Urgent</option>
               </select>
             </div>
           </div>
@@ -341,6 +602,91 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
             {existingToDos && existingToDos.length > 0 && (
               <p className="text-sm text-blue-600">
                 💡 Changing assignment will update the ToDo automatically
+              </p>
+            )}
+          </div>
+
+          {/* Team and Approver */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="team">Team</Label>
+              <select
+                id="team"
+                value={formData.team}
+                onChange={(e) => handleTeamChange(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                disabled={teamsLoading}
+              >
+                <option value="">Select team (Optional)</option>
+                {teams?.map((team: any) => (
+                  <option key={team.name} value={team.name}>
+                    {team.team_name || team.name}
+                  </option>
+                ))}
+              </select>
+              {teamsLoading && (
+                <p className="text-sm text-gray-500">Loading teams...</p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="approver">Approver</Label>
+              <Input
+                id="approver"
+                value={formData.approver ? (approverInfo?.full_name || formData.approver) : ''}
+                onChange={(e) => handleInputChange('approver', e.target.value)}
+                placeholder="Auto-filled from team lead"
+                readOnly
+                className="bg-gray-50"
+              />
+              <p className="text-xs text-muted-foreground">
+                Automatically set when team is selected
+              </p>
+            </div>
+          </div>
+
+          {/* Phase Selection Field */}
+          <div className="space-y-2">
+            <Label htmlFor="selectedPhase">
+              Project Phase <span className="text-red-500">*</span>
+            </Label>
+            <div className="flex flex-col items-center gap-2">
+              {(!projectPhases || projectPhases.length === 0) && !phasesLoading ? (
+                <div className="flex h-10 w-full rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm text-gray-500 items-center">
+                  No phases available for this project
+                </div>
+              ) : (
+                <select
+                  id="selectedPhase"
+                  value={formData.selectedPhase}
+                  onChange={(e) => handleInputChange('selectedPhase', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  disabled={phasesLoading}
+                >
+                  <option value="">Choose a phase...</option>
+                  {projectPhases?.map((phase: any) => (
+                    <option key={phase.name} value={phase.name}>
+                      {phase.subject} {phase.status && `(${phase.status})`}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsCreatePhaseModalOpen(true)}
+                className="whitespace-nowrap w-full"
+              >
+                {(!projectPhases || projectPhases.length === 0) && !phasesLoading ? 'Create First Phase' : 'Create Other Phase'}
+              </Button>
+            </div>
+            {phasesLoading && (
+              <p className="text-sm text-gray-500">Loading phases...</p>
+            )}
+            {currentTaskPhase && (
+              <p className="text-sm text-blue-600">
+                💡 Task is currently linked to a phase
               </p>
             )}
           </div>
@@ -406,15 +752,16 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
           </div>
 
           {/* Description */}
-          <div className="space-y-2">
+          <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
             <Label htmlFor="description">Description</Label>
-            <textarea
-              id="description"
-              value={formData.description}
-              onChange={(e) => handleInputChange('description', e.target.value)}
-              placeholder="Enter task description"
-              rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+            <CKEditor
+              editor={ClassicEditor as any}
+              data={formData.description}
+              disabled={isSubmitting}
+              onChange={(_, editor) => handleInputChange('description', editor.getData())}
+              config={{
+                extraPlugins: [Base64UploadPlugin], 
+              }}
             />
           </div>
 
@@ -438,6 +785,19 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
           </DialogFooter>
         </form>
       </DialogContent>
+
+      {/* Create Project Phase Modal */}
+      <CreateProjectPhase
+        isOpen={isCreatePhaseModalOpen}
+        onClose={() => setIsCreatePhaseModalOpen(false)}
+        projectName={projectName}
+        onSuccess={async () => {
+          // Close the create phase modal and refresh phases data
+          setIsCreatePhaseModalOpen(false);
+          // Refresh the phases list
+          await mutatePhases();
+        }}
+      />
     </Dialog>
   );
 };

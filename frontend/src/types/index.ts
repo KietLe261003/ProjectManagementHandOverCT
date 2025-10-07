@@ -1,3 +1,6 @@
+// Export Purchase types
+export * from './Purchase';
+
 export interface Project {
   name: string;
   project_name: string;
@@ -113,5 +116,20 @@ export interface FilteredData {
   filteredTimesheets: Timesheet[];
 }
 
+// TaskTeam_Approver interface
+export interface TaskTeamApprover {
+  name: string;
+  task: string;
+  team: string;
+  approver: string;
+  creation?: string;
+  modified?: string;
+  modified_by?: string;
+  owner?: string;
+}
+
 // Export ToDo interface
 export type { ToDo } from './Todo/ToDo';
+
+// Export StatusFile interfaces
+export type { StatusFile, FileStatus, FileStatusColors } from './Todo/status_File';

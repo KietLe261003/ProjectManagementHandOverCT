@@ -2,13 +2,32 @@ import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { useFrappeGetDocList } from 'frappe-react-sdk';
 import { useProjectUsers } from '@/services/projectUsersService';
 import { useUpdateSubTask, useSubTaskAssignment } from '@/services/subTaskService';
 import { useTaskProgressCalculation } from '@/services/taskProgressService';
 import { toast } from "sonner";
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
 
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 interface EditSubTaskProps {
   subtask: any;
   projectName: string; // Added projectName
@@ -24,22 +43,37 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
   
   // Fetch project users for assignment dropdown
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
-  
+  console.log(projectName);
   // Fetch current ToDo assignments for this subtask
-  const { data: existingToDos } = useFrappeGetDocList('ToDo', {
+  const { data: existingToDos, mutate: mutateExistingToDos } = useFrappeGetDocList('ToDo', {
     fields: ['name', 'allocated_to'],
     filters: [['reference_type', '=', 'SubTask'], ['reference_name', '=', subtask?.name || '']],
   });
   
+  // const { data: projectData } = useFrappeGetDocList("Project", {
+  //     fields: ["project_name"],
+  //     filters: [["name", "=", projectName]],
+  //   });
+  
+  //   const { data: taskData } = useFrappeGetDocList("Task", {
+  //     fields: ["name", "subject"],
+  //     filters: [["name", "=", subtask?.task || ""]],
+  //     limit: 1,
+  //   });
+  //   const currentTaskPhase = taskData?.[0]?.project_phase || '';
+  
   const [formData, setFormData] = useState({
     subject: '',
     status: 'Open',
+    priority: 'Medium',
+    progress: 0,
     start_date: '',
     end_date: '',
     description: '',
     assign_to: '', // Added assign_to field
   });
 
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Get current assignment
@@ -51,8 +85,10 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
       setFormData({
         subject: subtask.subject || '',
         status: subtask.status || 'Open',
+        priority: subtask.priority || 'Medium',
         start_date: subtask.start_date ? subtask.start_date.split(' ')[0] : '',
         end_date: subtask.end_date ? subtask.end_date.split(' ')[0] : '',
+        progress: subtask.progress || 0,
         description: subtask.description || '',
         assign_to: currentAssignment, // Set current assignment
       });
@@ -60,16 +96,47 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
   }, [subtask, currentAssignment]);
 
   const handleInputChange = (field: string, value: string | number) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setFormData(prev => {
+      const newData = {
+        ...prev,
+        [field]: value
+      };
+      
+      // Auto-set progress to 100% when status is changed to "Completed"
+      if (field === 'status' && value === 'Completed') {
+        newData.progress = 100;
+      }
+      
+      return newData;
+    });
+    
+    // Clear error when user starts typing
+    if (errors[field]) {
+      setErrors(prev => ({
+        ...prev,
+        [field]: ''
+      }));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!subtask) return;
+
+    // Validate dates
+    if (formData.start_date && formData.end_date) {
+      const startDate = new Date(formData.start_date);
+      const endDate = new Date(formData.end_date);
+      
+      if (startDate > endDate) {
+        setErrors({ end_date: 'End date must be after or equal to start date' });
+        toast.error("Invalid dates", {
+          description: "Start date must be before or equal to end date.",
+        });
+        return;
+      }
+    }
 
     setIsSubmitting(true);
     try {
@@ -100,10 +167,16 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
         await calculateAndUpdateTaskProgress(subtask.task);
       }
       
+      // Refresh assignment data after changes
+      mutateExistingToDos();
+      
       // Show success message
       toast.success("SubTask updated successfully", {
         description: `SubTask "${formData.subject}" has been updated.`,
       });
+      
+      // Clear any errors
+      setErrors({});
       
       if (onSuccess) {
         onSuccess();
@@ -131,25 +204,34 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
     }
   };
 
+  
   const handleCancel = () => {
     if (subtask) {
       setFormData({
         subject: subtask.subject || '',
         status: subtask.status || 'Open',
+        priority: subtask.priority || 'Medium',
         start_date: subtask.start_date ? subtask.start_date.split(' ')[0] : '',
         end_date: subtask.end_date ? subtask.end_date.split(' ')[0] : '',
+        progress: subtask.progress || 0,
         description: subtask.description || '',
         assign_to: currentAssignment, // Reset to current assignment
       });
     }
+    setErrors({});
     onClose();
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit SubTask</DialogTitle>
+          <DialogDescription>
+            {/* Project: <strong>{projectName }</strong>
+            Phase: <strong>{currentTaskPhase}</strong>
+            Task: <strong>{taskData?.[0]?.subject || subtask?.task}</strong> */}
+          </DialogDescription>
         </DialogHeader>
         
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -165,23 +247,39 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
               disabled={isSubmitting}
             />
           </div>
+          <div className="grid grid-cols-2 gap-4">
+            {/* Status */}
+            <div className="space-y-2">
+              <Label htmlFor="status">Status</Label>
+              <select
+                id="status"
+                value={formData.status}
+                onChange={(e) => handleInputChange('status', e.target.value)}
+                disabled={isSubmitting}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              >
+                <option value="Open">Open</option>
+                <option value="Working">Working</option>
+                <option value="Completed">Completed</option>
+              </select>
+            </div>
 
-          {/* Status */}
-          <div className="space-y-2">
-            <Label htmlFor="status">Status</Label>
-            <select
-              id="status"
-              value={formData.status}
-              onChange={(e) => handleInputChange('status', e.target.value)}
-              disabled={isSubmitting}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            >
-              <option value="Open">Open</option>
-              <option value="Working">Working</option>
-              <option value="Completed">Completed</option>
-            </select>
+            {/* Priority */}
+            <div className="space-y-2">
+              <Label htmlFor="priority">Priority</Label>
+              <select
+                id="priority"
+                value={formData.priority}
+                onChange={(e) => handleInputChange('priority', e.target.value)}
+                disabled={isSubmitting}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              >
+                <option value="Low">Low</option>
+                <option value="Medium">Medium</option>
+                <option value="High">High</option>
+              </select>
+            </div>
           </div>
-
           {/* Date Range */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -192,7 +290,11 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
                 value={formData.start_date}
                 onChange={(e) => handleInputChange('start_date', e.target.value)}
                 disabled={isSubmitting}
+                className={errors.start_date ? 'border-red-500' : ''}
               />
+              {errors.start_date && (
+                <p className="text-sm text-red-600 mt-1">{errors.start_date}</p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -203,23 +305,42 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
                 value={formData.end_date}
                 onChange={(e) => handleInputChange('end_date', e.target.value)}
                 disabled={isSubmitting}
+                className={errors.end_date ? 'border-red-500' : ''}
               />
+              {errors.end_date && (
+                <p className="text-sm text-red-600 mt-1">{errors.end_date}</p>
+              )}
             </div>
           </div>
 
-          {/* Description */}
+          {/* Progress */}
           <div className="space-y-2">
+            <Label htmlFor="progress">Progress (%)</Label>
+            <Input
+              id="progress"
+              type="number"
+              min="0"
+              max="100"
+              value={formData.progress}
+              onChange={(e) => handleInputChange('progress', parseInt(e.target.value) || 0)}
+              placeholder="0"
+              />
+          </div>
+
+          {/* Description */}
+          <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
             <Label htmlFor="description">Description</Label>
-            <textarea
-              id="description"
-              value={formData.description}
-              onChange={(e) => handleInputChange('description', e.target.value)}
-              placeholder="Enter subtask description"
-              rows={3}
+            <CKEditor
+              editor={ClassicEditor as any}
+              data={formData.description}
               disabled={isSubmitting}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+              onChange={(_, editor) => handleInputChange('description', editor.getData())}
+              config={{
+                extraPlugins: [Base64UploadPlugin], 
+              }}
             />
           </div>
+
 
           {/* Assignment */}
           <div className="space-y-2">
@@ -233,12 +354,10 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
             >
               <option value="">Select user...</option>
               {projectUsers?.map((projectUser) => (
-                <option 
-                  key={projectUser.name} 
-                  value={projectUser.user || projectUser.name}
-                >
-                  {projectUser.user || projectUser.name}
-                </option>
+                <option key={projectUser.user || projectUser.name} value={projectUser.user || projectUser.name}>
+                    {projectUser.full_name || projectUser.name} 
+                    {projectUser.email && ` (${projectUser.email})`}
+                  </option>
               ))}
             </select>
             {usersLoading && <span className="text-sm text-gray-500">Loading users...</span>}
