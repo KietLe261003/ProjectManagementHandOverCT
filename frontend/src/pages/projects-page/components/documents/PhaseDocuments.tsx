@@ -253,11 +253,6 @@ const PhaseDocuments: React.FC<PhaseDocumentsProps> = ({
                       <span>
                         Phase: {detailedPhase.subject || phase.subject}
                       </span>
-                      {"details" in detailedPhase && detailedPhase?.details && (
-                        <span className="text-sm text-gray-600 font-normal">
-                          {detailedPhase.details}
-                        </span>
-                      )}
                       {"start_date" in detailedPhase &&
                         detailedPhase.start_date &&
                         detailedPhase.end_date && (

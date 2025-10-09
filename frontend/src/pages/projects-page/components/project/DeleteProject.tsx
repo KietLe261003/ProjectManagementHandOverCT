@@ -55,7 +55,7 @@ const DeleteProject: React.FC<DeleteProjectProps> = ({ project, isOpen, onClose,
       await new Promise(resolve => setTimeout(resolve, 300));
       
       setDeletionProgress('Deleting project...');
-      const result = await deleteProjectCascade(project.name);
+      await deleteProjectCascade(project.name);
       
       setDeletionProgress('Deletion completed successfully!');
             

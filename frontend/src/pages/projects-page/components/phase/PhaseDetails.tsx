@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Calendar, DollarSign, Target, AlertCircle, CheckCircle2, Clock, Plus, Edit, Trash2, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Calendar, DollarSign, Target, AlertCircle, CheckCircle2, Clock, Plus, Edit, Trash2, RefreshCw, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CreateTask } from '../task/CreateTask';
 import { useFrappeGetDocList, useFrappeGetDoc } from 'frappe-react-sdk';
@@ -7,6 +7,7 @@ import EditPhase from './EditPhase';
 import DeletePhase from './DeletePhase';
 import { usePhaseProgressCalculation } from '@/services/phaseProgressService';
 import { PhaseDocuments } from '@/components/PhaseDocuments';
+import { DescriptionDisplay } from '@/components';
 
 interface PhaseDetailsProps {
   phase: any;
@@ -312,13 +313,8 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
               </div>
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">{activePhase.subject}</h1>
-                <p className="text-sm text-gray-600">Phase Details</p>
               </div>
             </div>
-            
-            {activePhase.details && (
-              <p className="text-gray-700 leading-relaxed">{activePhase.details}</p>
-            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -409,10 +405,24 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
           </div>
         </div>
       </div>
+      
+      {/* Description Section */}
+      {activePhase.details && (
+        <DescriptionDisplay
+          description={activePhase.details}
+          label="Description"
+          placeholder="No details available"
+        />
+      )}
 
       {/* Phase Information */}
       <div className="bg-white border border-gray-200 rounded-xl p-6">
-        <h3 className="text-xl font-semibold text-gray-900 mb-6">Phase Information</h3>
+        <h3 className="flex items-center gap-3 text-lg font-semibold text-slate-900 mb-4">
+          <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-slate-100">
+            <BookOpen className="h-5 w-5 text-slate-600" />
+          </div>
+          <span>Phase Information</span>
+        </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <div className="flex items-center justify-between py-3 border-b border-gray-100">

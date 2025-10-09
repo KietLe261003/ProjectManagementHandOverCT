@@ -542,7 +542,7 @@ export function DetailProject({
                     Team Size
                   </p>
                   <p className="text-2xl font-bold text-white">
-                    {(projectUsers?.length || 0) + 1}
+                    {(projectUsers?.length || 0)}
                   </p>
                 </div>
                 <div className="h-12 w-12 rounded-full bg-slate-500/30 flex items-center justify-center">
@@ -590,7 +590,7 @@ export function DetailProject({
               { id: "tasks", label: "Tasks & Phases", icon: "📋" },
               {
                 id: "team",
-                label: `Team (${(projectUsers?.length || 0) + 1})`,
+                label: `Team (${(projectUsers?.length || 0)})`,
                 icon: "👥",
               },
               canMarkAsCompleted() && { id: "documents", label: "Documents", icon: "📄" },
@@ -690,13 +690,15 @@ export function DetailProject({
                   currentProject.notes) && (
                   <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-2">
                     <div className="px-8 py-6 border-b border-slate-200">
-                      <h3 className="text-base font-semibold text-slate-900">Description</h3>
-                      <br />
-                      <p className="text-slate-900 leading-relaxed whitespace-pre-wrap break-words overflow-wrap-anywhere">
-                        {currentProject.description ||
-                          currentProject.project_description ||
-                          currentProject.notes}
-                      </p>
+                      <h3 className="text-base font-semibold text-slate-900 mb-4">Description</h3>
+                      <div 
+                        className="text-slate-900 leading-relaxed prose prose-slate max-w-none [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:mb-1 [&_p]:mb-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mb-3 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:mb-2 [&_strong]:font-semibold [&_em]:italic [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-lg [&_img]:my-4"
+                        dangerouslySetInnerHTML={{
+                          __html: currentProject.description ||
+                            currentProject.project_description ||
+                            currentProject.notes || ''
+                        }}
+                      />
                     </div>
                   </div>
                 )}
@@ -704,7 +706,7 @@ export function DetailProject({
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200">
                 {/* Header */}
                 <div className="px-8 py-6">
-                   <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-3">
+                  <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-3">
                     <div className="h-9 w-9 bg-slate-100 rounded-lg flex items-center justify-center">
                       <BookOpen className="h-5 w-5 text-slate-600" />
                     </div>

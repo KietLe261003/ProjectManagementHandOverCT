@@ -76,7 +76,8 @@ export interface TaskItem {
   id: string;
   title: string;
   description: string;
-  project: string;
+  project: string; // Project display name (project_name)
+  projectId?: string; // Project ID (name field like PROJ-0001)
   assignee: string;
   status: string;
   priority: string;

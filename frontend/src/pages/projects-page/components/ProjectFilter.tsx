@@ -39,14 +39,12 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
   const { data: projectRDTemplates = [] } = useFrappeGetDocList("ProjectRDTemplate", {
       fields: ["*"],
     })
-    console.log("projectRDTemplates", projectRDTemplates);
   
   const { data: Phase = [] } = useFrappeGetDocList("project_phase", {
     fields: ["subject","project"],
     filters: [["subject", "=", "GIAI ĐOẠN 1: HÌNH THÀNH Ý TƯỞNG VÀ PHÁT TRIỂN KHÁI NIỆM"]],
     limit:5000,
   })
-  console.log("Phase", Phase);
 
   const sopProjects = React.useMemo(() => {
   return Phase.map(p => p.project); // ['PROJ-00001', 'PROJ-00007', ...]

@@ -33,8 +33,7 @@ interface FileAttachmentsProps {
   filterByOwner?: boolean; // Filter files to show only current user's uploads
 }
 
-export function 
-FileAttachments({
+export function FileAttachments({
   doctype,
   docname,
   title = "File Attachments",
