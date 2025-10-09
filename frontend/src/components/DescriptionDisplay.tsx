@@ -19,9 +19,9 @@ const DescriptionDisplay: React.FC<DescriptionDisplayProps> = ({
 
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-6">
-      <label className="block text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">
+      <h3 className="text-lg font-semibold text-gray-900 mb-6">
         {label}
-      </label>
+      </h3>
       <div
         className="text-slate-900 leading-relaxed break-words
                   [&_ul]:list-disc [&_ul]:pl-6 

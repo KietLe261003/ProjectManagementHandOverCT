@@ -497,14 +497,14 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                                   className="font-medium truncate"
                                   title={task.title}
                                 >
-                                  {truncateName(task.title, 50)}
+                                  {truncateName(task.title, 70)}
                                 </div>
                                 {task.parentTask && (
                                   <div
                                     className="text-xs text-slate-500 truncate mt-0.5"
                                     title={`Subtask của: ${task.parentTask}`}
                                   >
-                                    ↳ {truncateName(task.parentTask, 30)}
+                                    {truncateName(task.parentTask, 30)}
                                   </div>
                                 )}
                               </div>
@@ -518,7 +518,7 @@ const UserTasksView: React.FC<UserTasksViewProps> = ({
                                   : "text-purple-800 bg-purple-100"
                               }`}
                             >
-                              {task.type === "Task" ? "T" : "ST"}
+                              {task.type === "Task" ? "Task" : "Subtask"}
                             </span>
                           </td>
                           <td className="px-3 py-3 w-1/6">

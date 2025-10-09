@@ -302,14 +302,6 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                         >
                           {phase.subject || phase.name}
                         </div>
-                        {phase.details && (
-                          <p 
-                            className="text-sm text-gray-600 mt-1 truncate group-hover:text-gray-700 transition-colors"
-                            title={phase.details}
-                          >
-                            {phase.details}
-                          </p>
-                        )}
                       </div>
                     </div>
                     

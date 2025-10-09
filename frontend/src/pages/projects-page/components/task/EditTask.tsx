@@ -504,18 +504,18 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-          <span>Edit Task</span>
-          <span className="text-gray-500">
-            Project Name:{" "}
-            <Link
-              to={`/projects/${projectName}`}
-              className="font-semibold text-blue-600 hover:underline cursor-pointer"
-            >
-              {projectData?.project_name || projectName}
-            </Link>
-          </span>
-        </DialogTitle>
+          <DialogTitle className="flex items-center gap-2 text-sm">
+            <span>Edit Task</span>
+            <span className="text-gray-500">
+              Project Name:{" "}
+              <Link
+                to={`/projects/${projectName}`}
+                className="font-semibold text-blue-600 hover:underline cursor-pointer"
+              >
+                {projectData?.project_name || projectName}
+              </Link>
+            </span>
+          </DialogTitle>
         </DialogHeader>
         {/* Loading overlay */}
         {isSubmitting && (

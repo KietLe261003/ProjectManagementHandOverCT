@@ -10,6 +10,26 @@ import { useForm, Controller } from 'react-hook-form';
 import { Combobox } from '@/components/input/Combobox';
 import { toast } from '@/utils/toastUtils';
 import { useUserRoles } from '@/hooks/useUserRoles';
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
+
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 
 interface EditProjectProps {
   project: Project | null;
@@ -142,7 +162,7 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Project</DialogTitle>
         </DialogHeader>
@@ -306,14 +326,22 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
           </div>
 
           {/* Notes */}
-          <div className="space-y-2">
+          <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
             <Label htmlFor="notes">Description</Label>
-            <textarea
-              id="notes"
-              {...register('notes')}
-              placeholder="Enter project notes"
-              rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+            <Controller
+              name="notes"
+              control={control}
+              render={({ field }) => (
+                <CKEditor
+                  editor={ClassicEditor as any}
+                  data={field.value || ''}
+                  disabled={isLoading}
+                  onChange={(_, editor) => field.onChange(editor.getData())}
+                  config={{
+                    extraPlugins: [Base64UploadPlugin],
+                  }}
+                />
+              )}
             />
           </div>
 

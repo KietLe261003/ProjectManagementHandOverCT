@@ -14,6 +14,26 @@ import { Label } from '@/components/ui/label';
 import { CalendarIcon, Loader2 } from 'lucide-react';
 import { useProjectUsers } from '@/services/projectUsersService';
 import { usePhaseAssignment } from '@/services/phaseService';
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
+
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 
 interface CreateProjectPhaseProps {
   isOpen: boolean;
@@ -122,7 +142,7 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[700px]">
         <DialogHeader>
           <DialogTitle>Create New Project Phase</DialogTitle>
           <DialogDescription>
@@ -200,15 +220,16 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
           </div>
 
           {/* Details */}
-          <div className="space-y-2">
+          <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
             <Label htmlFor="details">Description</Label>
-            <textarea
-              id="details"
-              value={formData.details}
-              onChange={(e) => handleInputChange('details', e.target.value)}
-              placeholder="Phase description, objectives, and key deliverables..."
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-              rows={3}
+            <CKEditor
+              editor={ClassicEditor as any}
+              data={formData.details}
+              disabled={loading}
+              onChange={(_, editor) => handleInputChange('details', editor.getData())}
+              config={{
+                extraPlugins: [Base64UploadPlugin],
+              }}
             />
           </div>
 
