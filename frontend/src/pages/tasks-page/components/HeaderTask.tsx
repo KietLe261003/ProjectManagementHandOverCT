@@ -1,5 +1,6 @@
 import { useFrappeAuth } from 'frappe-react-sdk';
 import React from 'react';
+import { useUserRoles } from '@/hooks/useUserRoles';
 
 interface HeaderTaskProps {
   role: string | null | undefined;
@@ -8,14 +9,19 @@ interface HeaderTaskProps {
 }
 
 const HeaderTask: React.FC<HeaderTaskProps> = ({ role, currentView, setCurrentView }) => {
-  const isAdmin = useFrappeAuth().currentUser === "Administrator";
+  const { currentUser } = useFrappeAuth();
+  const { hasProjectsManager, isAdministrator } = useUserRoles();
+  const isAdmin = currentUser === "Administrator" || isAdministrator;
+  const isProjectsManager = hasProjectsManager;
+  const canAccessAdmin = isAdmin || isProjectsManager;
+
   return (
     <header className="mb-8">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Trình Quản Lý Công Việc</h1>
         </div>
-        {(role === 'Leader' || isAdmin) && (
+        {(role === 'Leader' || canAccessAdmin) && (
           <div className="inline-flex bg-slate-200 rounded-lg p-1">
             <button
               onClick={() => setCurrentView('user')}
@@ -39,7 +45,7 @@ const HeaderTask: React.FC<HeaderTaskProps> = ({ role, currentView, setCurrentVi
                 Leader
               </button>
             )}
-            {isAdmin && (
+            {canAccessAdmin && (
               <button
                 onClick={() => setCurrentView('admin')}
                 className={`px-4 py-2 text-sm font-semibold rounded-md transition-all ${

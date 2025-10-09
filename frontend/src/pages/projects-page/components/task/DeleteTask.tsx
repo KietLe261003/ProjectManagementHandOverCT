@@ -20,7 +20,111 @@ const DeleteTask: React.FC<DeleteTaskProps> = ({ task, isOpen, onClose, onSucces
 
     setIsDeleting(true);
     try {
-      // Step 1: Fetch tất cả SubTasks của Task này
+      // Step 1: Fetch tất cả File attachments của Task này
+      const filesResponse = await fetch('/api/method/frappe.client.get_list', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Frappe-CSRF-Token': (window as any).csrf_token || ''
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          doctype: 'File',
+          fields: ['name'],
+          filters: [
+            ['attached_to_doctype', '=', 'Task'],
+            ['attached_to_name', '=', task.name]
+          ],
+        })
+      });
+
+      if (filesResponse.ok) {
+        const filesResult = await filesResponse.json();
+        const files = filesResult.message || [];
+
+        // Xóa dependencies của từng File trước khi xóa File
+        if (files.length > 0) {
+          for (const file of files) {
+            try {
+              // Fetch all status_File records linked to this file
+              // Use 'file_name' field like in FileAttachments.tsx
+              const statusFileResponse = await fetch('/api/method/frappe.client.get_list', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                  'X-Frappe-CSRF-Token': (window as any).csrf_token || ''
+                },
+                credentials: 'include',
+                body: JSON.stringify({
+                  doctype: 'status_File',
+                  fields: ['name', 'file_name'],
+                  filters: [],
+                  limit: 0
+                })
+              });
+
+              if (statusFileResponse.ok) {
+                const statusFileResult = await statusFileResponse.json();
+                const allStatusFiles = statusFileResult.message || [];
+                
+                // Filter to find status_File records where file_name matches this file's name
+                const matchingStatusFiles = allStatusFiles.filter((sf: any) => sf.file_name === file.name);
+
+                // Xóa tất cả matching status_File records
+                for (const statusFile of matchingStatusFiles) {
+                  try {
+                    await deleteDoc('status_File', statusFile.name);
+                  } catch (statusError) {
+                    console.error('Error deleting status record:', statusFile.name, statusError);
+                  }
+                }
+              }
+            } catch (statusFileError) {
+              console.warn('Could not delete status_File for file:', file.name, statusFileError);
+              // Continue anyway, try to delete the file
+            }
+
+            // Sau khi xóa status_File, mới xóa File
+            try {
+              await deleteDoc('File', file.name);
+            } catch (fileError) {
+              console.error('Error deleting file:', file.name, fileError);
+            }
+          }
+        }
+      }
+
+      // Step 2: Fetch và xóa tất cả TaskTeam_Approver của Task này
+      const approverResponse = await fetch('/api/method/frappe.client.get_list', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Frappe-CSRF-Token': (window as any).csrf_token || ''
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          doctype: 'TaskTeam_Approver',
+          fields: ['name'],
+          filters: [['task', '=', task.name]],
+        })
+      });
+
+      if (approverResponse.ok) {
+        const approverResult = await approverResponse.json();
+        const approvers = approverResult.message || [];
+
+        // Xóa tất cả TaskTeam_Approver
+        if (approvers.length > 0) {
+          for (const approver of approvers) {
+            await deleteDoc('TaskTeam_Approver', approver.name);
+          }
+        }
+      }
+
+      // Step 3: Fetch tất cả SubTasks của Task này
       const subtaskResponse = await fetch('/api/method/frappe.client.get_list', {
         method: 'POST',
         headers: {
@@ -40,7 +144,7 @@ const DeleteTask: React.FC<DeleteTaskProps> = ({ task, isOpen, onClose, onSucces
         const subtaskResult = await subtaskResponse.json();
         const subtasks = subtaskResult.message || [];
 
-        // Xóa tất cả SubTasks trước
+        // Xóa tất cả SubTasks
         if (subtasks.length > 0) {
           for (const subtask of subtasks) {
             await deleteDoc('SubTask', subtask.name);
@@ -152,6 +256,12 @@ const DeleteTask: React.FC<DeleteTaskProps> = ({ task, isOpen, onClose, onSucces
           alert('Cannot delete task because it is still linked with project phases. The system tried to remove phase task links automatically but failed. Please contact administrator.');
         } else if (err.exception.includes('SubTask')) {
           alert('Cannot delete task because it has linked subtasks. Please delete all subtasks first.');
+        } else if (err.exception.includes('TaskTeam_Approver')) {
+          alert('Cannot delete task because it has linked team approvers. The system tried to remove them automatically but failed. Please contact administrator.');
+        } else if (err.exception.includes('status_File')) {
+          alert('Cannot delete task because file attachments have linked status_File records. The system tried to remove them automatically but failed. Please contact administrator.');
+        } else if (err.exception.includes('File')) {
+          alert('Cannot delete task because it has linked file attachments. The system tried to remove them automatically but failed. Please contact administrator.');
         } else {
           alert('Cannot delete task because it has linked dependencies. Please check related records.');
         }
@@ -199,11 +309,14 @@ const DeleteTask: React.FC<DeleteTaskProps> = ({ task, isOpen, onClose, onSucces
               <strong>⚠️ Warning:</strong> Deleting this task will automatically:
             </div>
             <ul className="text-sm text-red-700 mt-1 ml-4 list-disc">
-              <li><strong>Delete ALL subtasks first</strong> (to resolve SubTask dependencies)</li>
+              <li><strong>Delete ALL status_File records</strong> (file status tracking linked to file attachments)</li>
+              <li><strong>Delete ALL file attachments/documents</strong> (files attached to this task)</li>
+              <li><strong>Delete ALL TaskTeam_Approver records</strong> (team approvers linked to this task)</li>
+              <li><strong>Delete ALL subtasks</strong> (to resolve SubTask dependencies)</li>
               <li><strong>Remove task from ALL phase child tables</strong> (for any phases this task is assigned to)</li>
               <li>Remove all task progress data</li>
               <li>Delete task timeline and activities</li>
-              <li>Remove related comments and attachments</li>
+              <li>Remove related comments</li>
             </ul>
             <div className="text-xs text-red-600 mt-2 font-medium">
               💡 The system will automatically search and handle ALL dependencies to prevent LinkExistsError.

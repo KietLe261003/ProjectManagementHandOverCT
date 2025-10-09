@@ -10,6 +10,7 @@ import {
   Plus,
   Edit,
   Trash2,
+  BookOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CreateSubTask } from "../subtask/CreateSubTask";
@@ -55,6 +56,18 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
   const hideTooltip = () => {
     setTooltipContent(null);
   };
+
+  // Fetch full task data including description
+  const { data: fullTaskData, mutate: mutateFullTaskData } = useFrappeGetDoc(
+    'Task',
+    task?.name,
+    {
+      fields: ['name', 'subject', 'status', 'priority', 'project', 'exp_start_date', 'exp_end_date', 'progress', 'description'],
+    }
+  );
+
+  // Use fullTaskData if available, otherwise fallback to task prop
+  const currentTask = fullTaskData || task;
 
   const { data: projectData, mutate: mutateProjectData } = useFrappeGetDocList('Project', {
     fields: ['project_name'],
@@ -157,6 +170,7 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
 
   const handleEditSuccess = () => {
     // Refresh all data after edit
+    mutateFullTaskData();
     mutateTaskAssignment();
     mutateTaskTeamApprover();
     mutateTeamData();
@@ -384,10 +398,18 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
         </div>
       </div>
 
+      {currentTask.description && (
+        <DescriptionDisplay
+          description={currentTask.description}
+        />
+      )}
       {/* Task Information */}
       <div className="bg-white border border-gray-200 rounded-xl p-6">
-        <h3 className="text-xl font-semibold text-gray-900 mb-6">
-          Task Information
+        <h3 className="flex items-center gap-3 text-lg font-semibold text-slate-900 mb-4">
+          <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-slate-100">
+            <BookOpen className="h-5 w-5 text-slate-600" />
+          </div>
+          <span>Task Information</span>
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
@@ -452,11 +474,6 @@ export const TaskDetails: React.FC<TaskDetailsProps> = ({
           </div>
         </div>
       </div>
-      {task.description && (
-        <DescriptionDisplay
-          description={task.description}
-        />
-      )}
 
       {/* SubTasks */}
       <div className="bg-white border border-gray-200 rounded-xl p-6">

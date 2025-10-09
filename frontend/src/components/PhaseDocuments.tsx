@@ -777,7 +777,9 @@ export const PhaseDocuments: React.FC<PhaseDocumentsProps> = ({ phaseId, classNa
                   placeholder="Enter link URL (e.g., https://example.com/document)"
                 />
                 {formData.fileupload && (
-                  <p className="text-sm text-gray-600 mt-1">Link: {formData.fileupload}</p>
+                  <p className="text-sm text-gray-600 mt-1 break-all overflow-hidden text-ellipsis line-clamp-2">
+                    Link: {formData.fileupload}
+                  </p>
                 )}
               </div>
             )}
@@ -916,7 +918,9 @@ export const PhaseDocuments: React.FC<PhaseDocumentsProps> = ({ phaseId, classNa
                   <Upload className="h-4 w-4 text-gray-400" />
                 </div>
                 {formData.fileupload && !formData.fileupload.startsWith('http') && (
-                  <p className="text-sm text-gray-600 mt-1">Selected: {formData.fileupload.split('/').pop()}</p>
+                  <p className="text-sm text-gray-600 mt-1 break-all overflow-hidden text-ellipsis line-clamp-2">
+                    Selected: {formData.fileupload.split('/').pop()}
+                  </p>
                 )}
               </div>
             ) : (
@@ -930,7 +934,9 @@ export const PhaseDocuments: React.FC<PhaseDocumentsProps> = ({ phaseId, classNa
                   placeholder="Enter link URL (e.g., https://example.com/document)"
                 />
                 {formData.fileupload && formData.fileupload.startsWith('http') && (
-                  <p className="text-sm text-gray-600 mt-1">Link: {formData.fileupload}</p>
+                  <p className="text-sm text-gray-600 mt-1 break-all overflow-hidden text-ellipsis line-clamp-2">
+                    Link: {formData.fileupload}
+                  </p>
                 )}
               </div>
             )}
