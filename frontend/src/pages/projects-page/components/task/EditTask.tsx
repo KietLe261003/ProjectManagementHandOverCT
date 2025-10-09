@@ -89,7 +89,7 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   const { data: projectData, mutate: mutateProjectData } = useFrappeGetDoc('Project', projectName);
   // console.log(projectData);
   const {roles}=useUserRoles();
-  const hasProjectManager = roles.includes('Project Manager') || roles.includes('Administrator');
+  const hasProjectManager = roles.includes('Projects Manager') || roles.includes('Administrator');
   // Get project users for permission checking
   const projectUsersData = projectData?.users || [];
   

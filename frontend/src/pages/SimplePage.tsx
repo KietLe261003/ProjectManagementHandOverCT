@@ -5,6 +5,7 @@ interface SimplePageProps {
   description: string;
 }
 
+
 export const SimplePage: React.FC<SimplePageProps> = ({ title, description }) => {
   return (
     <div className="space-y-6">
