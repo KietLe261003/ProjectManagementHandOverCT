@@ -15,6 +15,26 @@ const meetingTypes = [
   { value: 'Other', label: 'Other' }
 ];
 
+// Helper function to strip HTML and truncate text
+const stripHtmlAndTruncate = (html: string, maxLength: number = 100): string => {
+  if (!html) return '';
+  
+  // Remove HTML tags
+  const text = html.replace(/<[^>]*>/g, '');
+  
+  // Decode HTML entities
+  const textarea = document.createElement('textarea');
+  textarea.innerHTML = text;
+  const decoded = textarea.value;
+  
+  // Truncate and add ellipsis if needed
+  if (decoded.length <= maxLength) {
+    return decoded;
+  }
+  
+  return decoded.substring(0, maxLength).trim() + '...';
+};
+
 export const MeetingsPage: React.FC = () => {
   const navigate = useNavigate();
   const [selectedType, setSelectedType] = useState('all');
@@ -355,7 +375,9 @@ export const MeetingsPage: React.FC = () => {
                         </div>
                         
                         {event.description && (
-                          <p className="text-gray-600 mb-3">{event.description}</p>
+                          <p className="text-gray-600 mb-3 line-clamp-2">
+                            {stripHtmlAndTruncate(event.description, 100)}
+                          </p>
                         )}
                         
                         {/* Project Reference */}
