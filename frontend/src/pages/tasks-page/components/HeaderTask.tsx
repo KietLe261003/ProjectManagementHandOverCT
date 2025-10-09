@@ -54,7 +54,7 @@ const HeaderTask: React.FC<HeaderTaskProps> = ({ role, currentView, setCurrentVi
                     : 'text-slate-600'
                 }`}
               >
-                Admin
+                PM
               </button>
             )}
           </div>

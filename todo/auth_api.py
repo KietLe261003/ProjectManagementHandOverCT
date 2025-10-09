@@ -38,7 +38,7 @@ def todo_login(usr, pwd, remember_me=0):
             "message": "success",
             "user": user,
             "roles": user_roles,
-            "redirect_to": "/todo" if user != "Administrator" else "/app"
+            "redirect_to": "/todo"
         }
         
         frappe.logger().info(f"Login successful for {user} with roles: {user_roles}")
@@ -76,7 +76,7 @@ def get_login_status():
             "roles": user_roles,
             "has_projects_manager": "Projects Manager" in user_roles,
             "is_administrator": user == "Administrator" or "Administrator" in user_roles,
-            "redirect_to": "/todo" if user != "Administrator" else "/app"
+            "redirect_to": "/todo"
         }
     else:
         return {

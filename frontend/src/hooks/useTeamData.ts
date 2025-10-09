@@ -83,11 +83,14 @@ export const useTeamData = ({team}:{team:string}) => {
         todo.reference_type === 'SubTask' && todo.reference_name === subTask.name
       );
       
+      // Find parent task to get project information
+      const parentTask = allTasks.find(task => task.name === subTask.task);
+      
       taskItems.push({
         id: subTask.name,
         title: subTask.subject || 'Untitled SubTask',
         description: subTask.description || 'No description available',
-        project: 'Unknown Project', // SubTasks don't have direct project link
+        project: parentTask?.project || 'Unknown Project', // Get project from parent task
         assignee: relatedTodo?.allocated_to || subTask.assigned_to || subTask.owner || 'Unknown',
         status: subTask.status || 'Open',
         priority: 'Medium', // SubTasks don't have priority field
