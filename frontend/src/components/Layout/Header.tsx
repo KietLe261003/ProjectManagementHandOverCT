@@ -2,9 +2,11 @@ import React from 'react';
 import { Bell, Search, Menu, LogOut, Settings, ChevronDown } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useCurrentUser, useCurrentUserProfile } from '@/services/userService';
+import { useUnreadNotificationCount } from '@/services/notificationService';
 import { useFrappeAuth } from 'frappe-react-sdk';
 import { handleTokenExpiry, getLoginUrl } from '@/utils/authUtils';
 import { toast } from '@/utils/toastUtils';
+import { NotificationPanel } from '@/components/NotificationPanel';
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -14,6 +16,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   const { currentUser, isLoading } = useCurrentUser();
   const { currentUserProfile } = useCurrentUserProfile();
   const { logout } = useFrappeAuth();
+  const { unreadCount } = useUnreadNotificationCount();
 
   const handleLogout = async () => {
     try {
@@ -133,10 +136,19 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
         {/* Right side */}
         <div className="flex items-center space-x-4">
           {/* Notifications */}
-          <button className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
-            <Bell className="h-5 w-5 text-gray-600" />
-            <span className="absolute top-1 right-1 h-2 w-2 bg-red-500 rounded-full"></span>
-          </button>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
+                <Bell className="h-5 w-5 text-gray-600" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1 right-1 h-2 w-2 bg-red-500 rounded-full"></span>
+                )}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <NotificationPanel />
+            </PopoverContent>
+          </Popover>
 
           {/* Profile dropdown */}
           <div className="relative">

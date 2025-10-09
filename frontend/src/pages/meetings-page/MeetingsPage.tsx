@@ -1,147 +1,99 @@
 import React, { useState, useMemo } from 'react';
-import { Calendar, Clock, Users, MapPin, Plus, Video, FileText, CheckCircle, Search } from 'lucide-react';
-
-interface Meeting {
-  id: string;
-  title: string;
-  type: 'gate-review' | 'progress' | 'planning' | 'technical';
-  project: string;
-  date: string;
-  time: string;
-  duration: number;
-  location: string;
-  attendees: string[];
-  status: 'scheduled' | 'in-progress' | 'completed' | 'cancelled';
-  description: string;
-  isOnline: boolean;
-  meetingLink?: string;
-}
-
-const mockMeetings: Meeting[] = [
-  {
-    id: '1',
-    title: 'Gate Review 4 - UAV Control System',
-    type: 'gate-review',
-    project: 'Hệ thống Điều khiển UAV Tự động',
-    date: '2024-01-15',
-    time: '09:00',
-    duration: 120,
-    location: 'Phòng họp A',
-    attendees: ['Nguyễn Văn A', 'Trần Thị B', 'Lê Văn C'],
-    status: 'scheduled',
-    description: 'Đánh giá tiến độ và chất lượng giai đoạn Thiết kế Chi tiết',
-    isOnline: false
-  },
-  {
-    id: '2',
-    title: 'Weekly Progress Meeting',
-    type: 'progress',
-    project: 'Cảm biến Nhiệt độ IoT',
-    date: '2024-01-16',
-    time: '14:00',
-    duration: 60,
-    location: 'Microsoft Teams',
-    attendees: ['Trần Thị B', 'Phạm Văn D'],
-    status: 'scheduled',
-    description: 'Họp tiến độ hàng tuần cho dự án IoT',
-    isOnline: true,
-    meetingLink: 'https://teams.microsoft.com/...'
-  },
-  {
-    id: '3',
-    title: 'Technical Review - AI Platform',
-    type: 'technical',
-    project: 'Platform AI cho Robot',
-    date: '2024-01-18',
-    time: '10:30',
-    duration: 90,
-    location: 'Phòng họp B',
-    attendees: ['Lê Văn C', 'Hoàng Thị E', 'Vũ Văn F'],
-    status: 'completed',
-    description: 'Đánh giá kỹ thuật kiến trúc hệ thống AI',
-    isOnline: false
-  }
-];
+import { useNavigate } from 'react-router-dom';
+import { Calendar, Clock, MapPin, Plus, Video, FileText, CheckCircle, Search } from 'lucide-react';
+import type { Event } from '@/types/Desk/Event';
+import { useEvents, useDeleteEvent, EventService } from '@/services/eventService';
+import { EventModal } from './EventModal';
+import { EventsCalendar } from '@/components/EventsCalendar';
+import { useUserRoles } from '@/hooks/useUserRoles';
 
 const meetingTypes = [
   { value: 'all', label: 'Tất cả cuộc họp' },
-  { value: 'gate-review', label: 'Gate Review' },
-  { value: 'progress', label: 'Họp tiến độ' },
-  { value: 'planning', label: 'Họp lập kế hoạch' },
-  { value: 'technical', label: 'Họp kỹ thuật' }
+  { value: 'Meeting', label: 'Meeting' },
+  { value: 'Event', label: 'Event' },
+  { value: 'Call', label: 'Call' },
+  { value: 'Other', label: 'Other' }
 ];
 
 export const MeetingsPage: React.FC = () => {
-  const [meetings] = useState<Meeting[]>(mockMeetings);
+  const navigate = useNavigate();
   const [selectedType, setSelectedType] = useState('all');
+  const [selectedStatus, setSelectedStatus] = useState('all');
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(5);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
 
-  // Filter and search meetings
-  const filteredMeetings = useMemo(() => {
-    return meetings.filter(meeting => {
-      const matchesType = selectedType === 'all' || meeting.type === selectedType;
+  // Fetch events from API
+  const { data: events, isLoading, error, mutate } = useEvents();
+  const { deleteDoc } = useDeleteEvent();
+  
+  // Check user roles for permissions
+  const { roles, hasProjectsManager, isAdministrator } = useUserRoles();
+  
+  // Check if user can manage events (create, edit, delete)
+  const canManageEvents = useMemo(() => {
+    return isAdministrator || 
+           hasProjectsManager || 
+           roles.includes('Project Manager') || 
+           roles.includes('Projects Manager');
+  }, [isAdministrator, hasProjectsManager, roles]);
+
+  // Filter and search events
+  const filteredEvents = useMemo(() => {
+    if (!events) return [];
+    
+    return events.filter(event => {
+      const matchesType = selectedType === 'all' || event.event_category === selectedType;
+      const matchesStatus = selectedStatus === 'all' || event.status === selectedStatus;
       const matchesSearch = searchTerm === '' || 
-        meeting.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        meeting.project.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        meeting.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        meeting.attendees.some(attendee => attendee.toLowerCase().includes(searchTerm.toLowerCase()));
+        event.subject.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        event.description?.toLowerCase().includes(searchTerm.toLowerCase());
       
-      return matchesType && matchesSearch;
+      return matchesType && matchesStatus && matchesSearch;
     });
-  }, [meetings, selectedType, searchTerm]);
+  }, [events, selectedType, selectedStatus, searchTerm]);
 
   // Pagination
-  const totalPages = Math.ceil(filteredMeetings.length / itemsPerPage);
-  const paginatedMeetings = useMemo(() => {
+  const totalPages = Math.ceil(filteredEvents.length / itemsPerPage);
+  const paginatedEvents = useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage;
-    return filteredMeetings.slice(startIndex, startIndex + itemsPerPage);
-  }, [filteredMeetings, currentPage, itemsPerPage]);
+    return filteredEvents.slice(startIndex, startIndex + itemsPerPage);
+  }, [filteredEvents, currentPage, itemsPerPage]);
 
   // Reset pagination when search or filter changes
   React.useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, selectedType]);
+  }, [searchTerm, selectedType, selectedStatus]);
 
-  const getTypeColor = (type: string) => {
+  const getTypeColor = (type?: string) => {
     switch (type) {
-      case 'gate-review': return 'bg-red-100 text-red-800';
-      case 'progress': return 'bg-blue-100 text-blue-800';
-      case 'planning': return 'bg-green-100 text-green-800';
-      case 'technical': return 'bg-purple-100 text-purple-800';
+      case 'Meeting': return 'bg-blue-100 text-blue-800';
+      case 'Event': return 'bg-green-100 text-green-800';
+      case 'Call': return 'bg-purple-100 text-purple-800';
       default: return 'bg-gray-100 text-gray-800';
     }
   };
 
-  const getTypeText = (type: string) => {
-    switch (type) {
-      case 'gate-review': return 'Gate Review';
-      case 'progress': return 'Họp tiến độ';
-      case 'planning': return 'Lập kế hoạch';
-      case 'technical': return 'Kỹ thuật';
-      default: return type;
-    }
-  };
-
-  const getStatusColor = (status: string) => {
+  const getStatusColor = (status?: string) => {
     switch (status) {
-      case 'scheduled': return 'bg-blue-100 text-blue-800';
-      case 'in-progress': return 'bg-yellow-100 text-yellow-800';
-      case 'completed': return 'bg-green-100 text-green-800';
-      case 'cancelled': return 'bg-red-100 text-red-800';
+      case 'Open': return 'bg-blue-100 text-blue-800';
+      case 'Completed': return 'bg-green-100 text-green-800';
+      case 'Closed': return 'bg-gray-100 text-gray-800';
+      case 'Cancelled': return 'bg-red-100 text-red-800';
       default: return 'bg-gray-100 text-gray-800';
     }
   };
 
-  const getStatusText = (status: string) => {
+  const getStatusText = (status?: string) => {
     switch (status) {
-      case 'scheduled': return 'Đã lên lịch';
-      case 'in-progress': return 'Đang diễn ra';
-      case 'completed': return 'Hoàn thành';
-      case 'cancelled': return 'Đã hủy';
-      default: return status;
+      case 'Open': return 'Mở';
+      case 'Completed': return 'Hoàn thành';
+      case 'Closed': return 'Đóng';
+      case 'Cancelled': return 'Đã hủy';
+      default: return status || 'N/A';
     }
   };
 
@@ -155,19 +107,59 @@ export const MeetingsPage: React.FC = () => {
     });
   };
 
+  const formatTime = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  };
+
   // Statistics
-  const todayMeetings = meetings.filter(m => m.date === '2024-01-15').length;
-  const upcomingMeetings = meetings.filter(m => m.status === 'scheduled').length;
-  const completedMeetings = meetings.filter(m => m.status === 'completed').length;
-  const gateReviews = meetings.filter(m => m.type === 'gate-review').length;
+  const today = new Date().toISOString().split('T')[0];
+  const todayEvents = events?.filter(e => e.starts_on?.startsWith(today)).length || 0;
+  const openEvents = events?.filter(e => e.status === 'Open').length || 0;
+  const completedEvents = events?.filter(e => e.status === 'Completed').length || 0;
+  const meetingEvents = events?.filter(e => e.event_category === 'Meeting').length || 0;
+
+  const handleCreateEvent = () => {
+    setSelectedEvent(null);
+    setIsModalOpen(true);
+  };
+
+  const handleEditEvent = (event: Event) => {
+    setSelectedEvent(event);
+    setIsModalOpen(true);
+  };
+
+  const handleDeleteEvent = async (eventName: string) => {
+    if (window.confirm('Bạn có chắc chắn muốn xóa cuộc họp này?')) {
+      try {
+        await deleteDoc('Event', eventName);
+        mutate(); // Refresh the list
+      } catch (error) {
+        console.error('Error deleting event:', error);
+        alert('Có lỗi khi xóa cuộc họp');
+      }
+    }
+  };
+
+  const handleModalSuccess = () => {
+    mutate(); // Refresh the list
+  };
 
   return (
     <div className="space-y-6">
+      {/* Modal */}
+      <EventModal 
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSuccess={handleModalSuccess}
+        event={selectedEvent}
+      />
+
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Lịch họp</h1>
-          <p className="text-gray-600">Quản lý cuộc họp và gate review</p>
+          <p className="text-gray-600">Quản lý cuộc họp và sự kiện</p>
         </div>
         <div className="flex space-x-3">
           <div className="flex bg-gray-100 rounded-lg p-1">
@@ -188,10 +180,15 @@ export const MeetingsPage: React.FC = () => {
               Lịch
             </button>
           </div>
-          <button className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors">
-            <Plus className="h-4 w-4" />
-            Tạo cuộc họp
-          </button>
+          {canManageEvents && (
+            <button 
+              onClick={handleCreateEvent}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+              Tạo cuộc họp
+            </button>
+          )}
         </div>
       </div>
 
@@ -202,7 +199,7 @@ export const MeetingsPage: React.FC = () => {
             <Calendar className="h-8 w-8 text-blue-500" />
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-600">Hôm nay</p>
-              <p className="text-2xl font-bold text-gray-900">{todayMeetings}</p>
+              <p className="text-2xl font-bold text-gray-900">{todayEvents}</p>
             </div>
           </div>
         </div>
@@ -211,8 +208,8 @@ export const MeetingsPage: React.FC = () => {
           <div className="flex items-center">
             <Clock className="h-8 w-8 text-green-500" />
             <div className="ml-4">
-              <p className="text-sm font-medium text-gray-600">Sắp tới</p>
-              <p className="text-2xl font-bold text-gray-900">{upcomingMeetings}</p>
+              <p className="text-sm font-medium text-gray-600">Đang mở</p>
+              <p className="text-2xl font-bold text-gray-900">{openEvents}</p>
             </div>
           </div>
         </div>
@@ -222,7 +219,7 @@ export const MeetingsPage: React.FC = () => {
             <CheckCircle className="h-8 w-8 text-purple-500" />
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-600">Đã hoàn thành</p>
-              <p className="text-2xl font-bold text-gray-900">{completedMeetings}</p>
+              <p className="text-2xl font-bold text-gray-900">{completedEvents}</p>
             </div>
           </div>
         </div>
@@ -231,8 +228,8 @@ export const MeetingsPage: React.FC = () => {
           <div className="flex items-center">
             <FileText className="h-8 w-8 text-red-500" />
             <div className="ml-4">
-              <p className="text-sm font-medium text-gray-600">Gate Review</p>
-              <p className="text-2xl font-bold text-gray-900">{gateReviews}</p>
+              <p className="text-sm font-medium text-gray-600">Cuộc họp</p>
+              <p className="text-2xl font-bold text-gray-900">{meetingEvents}</p>
             </div>
           </div>
         </div>
@@ -257,7 +254,7 @@ export const MeetingsPage: React.FC = () => {
           
           {/* Type Filter */}
           <div className="flex items-center space-x-2">
-            <label className="text-sm font-medium text-gray-700 whitespace-nowrap">Loại cuộc họp:</label>
+            <label className="text-sm font-medium text-gray-700 whitespace-nowrap">Loại:</label>
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
@@ -269,12 +266,29 @@ export const MeetingsPage: React.FC = () => {
             </select>
           </div>
 
+          {/* Status Filter */}
+          <div className="flex items-center space-x-2">
+            <label className="text-sm font-medium text-gray-700 whitespace-nowrap">Trạng thái:</label>
+            <select
+              value={selectedStatus}
+              onChange={(e) => setSelectedStatus(e.target.value)}
+              className="border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            >
+              <option value="all">Tất cả</option>
+              <option value="Open">Mở</option>
+              <option value="Completed">Hoàn thành</option>
+              <option value="Closed">Đóng</option>
+              <option value="Cancelled">Đã hủy</option>
+            </select>
+          </div>
+
           {/* Clear Filters */}
-          {(searchTerm || selectedType !== 'all') && (
+          {(searchTerm || selectedType !== 'all' || selectedStatus !== 'all') && (
             <button
               onClick={() => {
                 setSearchTerm('');
                 setSelectedType('all');
+                setSelectedStatus('all');
               }}
               className="px-3 py-2 text-sm text-gray-600 hover:text-gray-800 underline whitespace-nowrap"
             >
@@ -285,7 +299,7 @@ export const MeetingsPage: React.FC = () => {
         
         {/* Results Count */}
         <div className="mt-4 text-sm text-gray-600">
-          Hiển thị {filteredMeetings.length} cuộc họp
+          Hiển thị {filteredEvents.length} cuộc họp
           {searchTerm && (
             <span> cho "{searchTerm}"</span>
           )}
@@ -295,7 +309,15 @@ export const MeetingsPage: React.FC = () => {
       {/* Meetings Content */}
       {viewMode === 'list' ? (
         <div className="space-y-4">
-          {paginatedMeetings.length === 0 ? (
+          {isLoading ? (
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
+              <p className="text-gray-500">Đang tải...</p>
+            </div>
+          ) : error ? (
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
+              <p className="text-red-500">Có lỗi khi tải dữ liệu</p>
+            </div>
+          ) : paginatedEvents.length === 0 ? (
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
               <div className="text-gray-400 mb-4">
                 <Calendar className="h-12 w-12 mx-auto" />
@@ -310,78 +332,137 @@ export const MeetingsPage: React.FC = () => {
             </div>
           ) : (
             <>
-              {paginatedMeetings.map((meeting) => (
-            <div key={meeting.id} className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-              <div className="flex justify-between items-start">
-                <div className="flex-1">
-                  <div className="flex items-center space-x-3 mb-2">
-                    <h3 className="text-lg font-semibold text-gray-900">{meeting.title}</h3>
-                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getTypeColor(meeting.type)}`}>
-                      {getTypeText(meeting.type)}
-                    </span>
-                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(meeting.status)}`}>
-                      {getStatusText(meeting.status)}
-                    </span>
-                  </div>
-                  
-                  <p className="text-gray-600 mb-3">{meeting.description}</p>
-                  
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-sm text-gray-500">
-                    <div className="flex items-center">
-                      <Calendar className="h-4 w-4 mr-2" />
-                      {formatDate(meeting.date)}
-                    </div>
-                    <div className="flex items-center">
-                      <Clock className="h-4 w-4 mr-2" />
-                      {meeting.time} ({meeting.duration} phút)
-                    </div>
-                    <div className="flex items-center">
-                      {meeting.isOnline ? (
-                        <Video className="h-4 w-4 mr-2" />
-                      ) : (
-                        <MapPin className="h-4 w-4 mr-2" />
-                      )}
-                      {meeting.location}
-                    </div>
-                    <div className="flex items-center">
-                      <Users className="h-4 w-4 mr-2" />
-                      {meeting.attendees.length} người tham gia
-                    </div>
-                  </div>
-                  
-                  <div className="mt-4">
-                    <p className="text-sm text-gray-600 mb-2">Dự án: <span className="font-medium">{meeting.project}</span></p>
-                    <div className="flex flex-wrap gap-2">
-                      {meeting.attendees.map((attendee, index) => (
-                        <span key={index} className="inline-flex px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded">
-                          {attendee}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
+              {paginatedEvents.map((event) => {
+                const duration = event.ends_on ? EventService.calculateDuration(event.starts_on, event.ends_on) : 60;
                 
-                <div className="flex flex-col space-y-2 ml-4">
-                  {meeting.isOnline && meeting.meetingLink && (
-                    <button className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-sm flex items-center gap-1">
-                      <Video className="h-3 w-3" />
-                      Tham gia
-                    </button>
-                  )}
-                  <button className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1 rounded text-sm">
-                    Chi tiết
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
+                return (
+                  <div key={event.name} className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                    <div className="flex justify-between items-start">
+                      <div className="flex-1">
+                        <div className="flex items-center space-x-3 mb-2">
+                          <h3 
+                            className="text-lg font-semibold text-gray-900 hover:text-blue-600 cursor-pointer transition-colors"
+                            onClick={() => navigate(`/meetings/${event.name}`)}
+                          >
+                            {event.subject}
+                          </h3>
+                          <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getTypeColor(event.event_category)}`}>
+                            {event.event_category || 'N/A'}
+                          </span>
+                          <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(event.status)}`}>
+                            {getStatusText(event.status)}
+                          </span>
+                        </div>
+                        
+                        {event.description && (
+                          <p className="text-gray-600 mb-3">{event.description}</p>
+                        )}
+                        
+                        {/* Project Reference */}
+                        {event.reference_doctype === 'Project' && event.reference_docname && (
+                          <div className="mb-3">
+                            <span className="text-sm text-gray-600">Dự án: </span>
+                            <span className="text-sm font-medium text-blue-600">{event.reference_docname}</span>
+                          </div>
+                        )}
+
+                        {/* Repeat Event Info */}
+                        {event.repeat_this_event === 1 && (
+                          <div className="mb-3 flex items-center gap-2">
+                            <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-purple-100 text-purple-800 rounded">
+                              🔁 Lặp lại {event.repeat_on || 'N/A'}
+                            </span>
+                            {event.repeat_till && (
+                              <span className="text-xs text-gray-500">
+                                đến {new Date(event.repeat_till).toLocaleDateString('vi-VN')}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm text-gray-500">
+                          <div className="flex items-center">
+                            <Calendar className="h-4 w-4 mr-2" />
+                            {formatDate(event.starts_on)}
+                          </div>
+                          <div className="flex items-center">
+                            <Clock className="h-4 w-4 mr-2" />
+                            {formatTime(event.starts_on)} ({duration} phút)
+                          </div>
+                          <div className="flex items-center">
+                            {event.google_meet_link ? (
+                              <Video className="h-4 w-4 mr-2" />
+                            ) : (
+                              <MapPin className="h-4 w-4 mr-2" />
+                            )}
+                            {event.google_meet_link ? 'Google Meet' : 'Tại văn phòng'}
+                          </div>
+                        </div>
+                        
+                        {/* Reference Information */}
+                        {event.reference_doctype && event.reference_docname && (
+                          <div className="mt-4">
+                            <p className="text-sm text-gray-600 mb-2">
+                              {event.reference_doctype === 'Team' ? 'Team:' : 
+                               event.reference_doctype === 'Project' ? 'Dự án:' : 
+                               'Reference Document:'}
+                            </p>
+                            <div className="flex items-center gap-2">
+                              <span className={`inline-flex px-3 py-1 text-sm rounded-md font-medium ${
+                                event.reference_doctype === 'Team' ? 'bg-purple-50 text-purple-700' :
+                                event.reference_doctype === 'Project' ? 'bg-blue-50 text-blue-700' :
+                                'bg-gray-50 text-gray-700'
+                              }`}>
+                                {event.reference_docname}
+                              </span>
+                              <span className="text-xs text-gray-500">
+                                ({event.reference_doctype})
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      
+                      <div className="flex flex-col space-y-2 ml-4">
+                        {event.google_meet_link && (
+                          <a
+                            href={event.google_meet_link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-sm flex items-center gap-1"
+                          >
+                            <Video className="h-3 w-3" />
+                            Tham gia
+                          </a>
+                        )}
+                        {canManageEvents && (
+                          <>
+                            <button 
+                              onClick={() => handleEditEvent(event)}
+                              className="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1 rounded text-sm"
+                            >
+                              Chỉnh sửa
+                            </button>
+                            <button 
+                              onClick={() => handleDeleteEvent(event.name)}
+                              className="bg-red-100 hover:bg-red-200 text-red-700 px-3 py-1 rounded text-sm"
+                            >
+                              Xóa
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
               
               {/* Pagination */}
               {totalPages > 1 && (
                 <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
                   <div className="flex items-center justify-between">
                     <div className="text-sm text-gray-500">
-                      Hiển thị {((currentPage - 1) * itemsPerPage) + 1} - {Math.min(currentPage * itemsPerPage, filteredMeetings.length)} trong số {filteredMeetings.length} cuộc họp
+                      Hiển thị {((currentPage - 1) * itemsPerPage) + 1} - {Math.min(currentPage * itemsPerPage, filteredEvents.length)} trong số {filteredEvents.length} cuộc họp
                     </div>
                     <div className="flex items-center gap-2">
                       <button
@@ -411,9 +492,23 @@ export const MeetingsPage: React.FC = () => {
       ) : (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <h3 className="text-lg font-medium text-gray-900 mb-4">Lịch cuộc họp</h3>
-          <div className="h-96 bg-gray-50 rounded-lg flex items-center justify-center">
-            <p className="text-gray-500">Lịch cuộc họp sẽ được hiển thị tại đây</p>
-          </div>
+          {isLoading ? (
+            <div className="h-96 bg-gray-50 rounded-lg flex items-center justify-center">
+              <p className="text-gray-500">Đang tải lịch...</p>
+            </div>
+          ) : events && events.length > 0 ? (
+            <EventsCalendar 
+              events={events} 
+              onSelectEvent={(event) => navigate(`/meetings/${event.name}`)}
+            />
+          ) : (
+            <div className="h-96 bg-gray-50 rounded-lg flex items-center justify-center">
+              <div className="text-center">
+                <Calendar className="h-12 w-12 text-gray-300 mx-auto mb-3" />
+                <p className="text-gray-500">Chưa có sự kiện nào</p>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -421,17 +516,20 @@ export const MeetingsPage: React.FC = () => {
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <h3 className="text-lg font-medium text-gray-900 mb-4">Cuộc họp sắp tới</h3>
         <div className="space-y-3">
-          {meetings.filter(m => m.status === 'scheduled').slice(0, 3).map((meeting) => (
-            <div key={meeting.id} className="flex items-center space-x-3 p-3 bg-gray-50 rounded-lg">
+          {events && events.filter(e => e.status === 'Open').slice(0, 3).map((event) => (
+            <div key={event.name} className="flex items-center space-x-3 p-3 bg-gray-50 rounded-lg">
               <div className="flex-shrink-0">
                 <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-gray-900 truncate">{meeting.title}</p>
-                <p className="text-xs text-gray-500">{meeting.date} - {meeting.time}</p>
+                <p className="text-sm font-medium text-gray-900 truncate">{event.subject}</p>
+                <p className="text-xs text-gray-500">{formatDate(event.starts_on)} - {formatTime(event.starts_on)}</p>
               </div>
             </div>
           ))}
+          {(!events || events.filter(e => e.status === 'Open').length === 0) && (
+            <p className="text-sm text-gray-500 text-center py-4">Không có cuộc họp sắp tới</p>
+          )}
         </div>
       </div>
     </div>

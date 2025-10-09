@@ -30,6 +30,7 @@ import { AddTeamMemberDialog } from "./AddTeamMemberDialog";
 import { useUserRoles } from "@/hooks/useUserRoles";
 import CommentList from "@/components/CommentList";
 import { ProjectMaterialRequestForm } from "@/components/ProjectMaterialRequestForm";
+import { useNavigate } from "react-router";
 // import { useProjectProgressUpdate } from '@/hooks/useProjectProgressUpdate'
 
 interface DetailProjectProps {
@@ -57,7 +58,7 @@ export function DetailProject({
   const [selectedPhase, setSelectedPhase] = useState<any>(null);
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [selectedSubTask, setSelectedSubTask] = useState<any>(null);
-
+  const navigate = useNavigate();
   // Member management states
   const [showAddMemberDialog, setShowAddMemberDialog] = useState(false);
 
@@ -468,7 +469,7 @@ export function DetailProject({
               <Button
                 variant="ghost"
                 size="lg"
-                onClick={onBack}
+                onClick={() => navigate(-1)}
                 className="text-white hover:bg-white/10 backdrop-blur-sm"
               >
                 <svg
