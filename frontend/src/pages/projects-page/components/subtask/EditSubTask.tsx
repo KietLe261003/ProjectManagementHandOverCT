@@ -43,7 +43,6 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
   
   // Fetch project users for assignment dropdown
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
-  console.log(projectName);
   // Fetch current ToDo assignments for this subtask
   const { data: existingToDos, mutate: mutateExistingToDos } = useFrappeGetDocList('ToDo', {
     fields: ['name', 'allocated_to'],

@@ -30,7 +30,6 @@ export const TasksPage: React.FC = () => {
   const [editModalOpen, setEditModalOpen] = React.useState(false);
   const [selectedTaskForEdit, setSelectedTaskForEdit] =
     React.useState<TaskItem | null>(null);
-  
   // Modal state for editing subtasks
   const [editSubTaskModalOpen, setEditSubTaskModalOpen] = React.useState(false);
   const [selectedSubTaskForEdit, setSelectedSubTaskForEdit] =
@@ -68,7 +67,8 @@ export const TasksPage: React.FC = () => {
         id: task.name,
         title: task.subject || "Untitled Task",
         description: task.description || "No description available",
-        project: task.project_name || task.project || "Unknown Project",
+        project: task.project_name || task.project || "Unknown Project", // Display name
+        projectId: task.project, // Project ID (PROJ-0001)
         assignee: currentUser || "Unknown",
         status: task.status || "Open",
         priority: task.priority || "Medium",
@@ -183,7 +183,7 @@ export const TasksPage: React.FC = () => {
       exp_end_date: taskItem.endDate || taskItem.dueDate,
       progress: taskItem.taskProgress || 0,
       description: taskItem.description,
-      project: taskItem.project
+      project: taskItem.projectId || taskItem.project // Use projectId if available
     };
   };
 
@@ -199,7 +199,7 @@ export const TasksPage: React.FC = () => {
       end_date: taskItem.endDate || taskItem.dueDate,
       description: taskItem.description,
       task: taskItem.parentTask, // parent task reference
-      project: taskItem.project
+      project: taskItem.projectId || taskItem.project // Use projectId if available
     };
   };
 
@@ -280,7 +280,7 @@ export const TasksPage: React.FC = () => {
       {/* Edit Task Modal */}
       <EditTask
         task={transformTaskForEdit(selectedTaskForEdit)}
-        projectName={selectedTaskForEdit?.project || ''}
+        projectName={selectedTaskForEdit?.projectId || selectedTaskForEdit?.project || ''}
         isOpen={editModalOpen}
         onClose={handleModalClose}
         onSuccess={handleModalSuccess}

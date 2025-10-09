@@ -17,6 +17,26 @@ import { useForm, Controller } from "react-hook-form";
 import { useCreateProject } from "@/services";
 import { useState } from "react";
 import { mutate } from "swr";
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
+
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 
 interface ProjectFormData {
   project_name: string;
@@ -335,7 +355,7 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
           New Project
         </button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[700px] max-h-[80vh] overflow-y-auto">
         <form onSubmit={handleSubmit(onSubmit)}>
           <DialogHeader>
             <DialogTitle>Create New Project</DialogTitle>
@@ -529,13 +549,22 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
             </div>
 
             {/* Notes */}
-            <div className="grid gap-2">
+            <div className="grid gap-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
               <Label>Description</Label>
-              <textarea
-                {...register("notes")}
-                placeholder="Enter project notes..."
-                rows={3}
-                className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              <Controller
+                name="notes"
+                control={control}
+                render={({ field }) => (
+                  <CKEditor
+                    editor={ClassicEditor as any}
+                    data={field.value || ''}
+                    disabled={isSubmitting || isLoading}
+                    onChange={(_, editor) => field.onChange(editor.getData())}
+                    config={{
+                      extraPlugins: [Base64UploadPlugin],
+                    }}
+                  />
+                )}
               />
             </div>
           </div>

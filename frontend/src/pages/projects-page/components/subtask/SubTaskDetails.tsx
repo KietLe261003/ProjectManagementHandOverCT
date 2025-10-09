@@ -7,6 +7,7 @@ import {
   Edit,
   Trash2,
   User,
+  BookOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFrappeGetDocList, useFrappeGetDoc } from "frappe-react-sdk";
@@ -201,7 +202,6 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
     }
     onBack(); // Navigate back after deletion
   };
-  console.log('SubTask Priority subtask:', subtask.priority);
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -280,10 +280,22 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
           </div>
         </div>
       </div>
+
+       {/* Description Section */}
+      {currentSubTask.description && (
+          <DescriptionDisplay
+            description={currentSubTask.description}
+            placeholder="No description available"
+          />
+      )}
+
       {/* SubTask Information */}
       <div className="bg-white border border-gray-200 rounded-xl p-6">
-        <h3 className="text-xl font-semibold text-gray-900 mb-6">
-          SubTask Information
+        <h3 className="flex items-center gap-3 text-lg font-semibold text-slate-900 mb-4">
+          <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-slate-100">
+            <BookOpen className="h-5 w-5 text-slate-600" />
+          </div>
+          <span>SubTask Information</span>
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
@@ -334,15 +346,7 @@ export const SubTaskDetails: React.FC<SubTaskDetailsProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Description Section */}
-      {currentSubTask.description && (
-        <DescriptionDisplay
-          description={currentSubTask.description}
-          label="Description"
-          placeholder="No description available"
-        />
-      )}
+      
       {/* SubTask Files Section */}
       <FileAttachments
         doctype="SubTask"
