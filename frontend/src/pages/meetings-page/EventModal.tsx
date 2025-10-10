@@ -50,7 +50,6 @@ export const EventModal: React.FC<EventModalProps> = ({ isOpen, onClose, onSucce
   
   // Fetch team details when a team is selected (using GetDoc to get child table data)
   const { data: selectedTeamData } = useFrappeGetDoc('Team', selectedTeamId || undefined);
-  console.log('Selected Team Data:', selectedTeamData);
 
   // Fetch projects for the selected team (only Open projects when team is selected)
   const { data: teamProjects } = useFrappeGetDocList('Project', {
@@ -177,14 +176,11 @@ export const EventModal: React.FC<EventModalProps> = ({ isOpen, onClose, onSucce
   useEffect(() => {
     // Only auto-load team members for new events (not when editing)
     if (!event && selectedTeamData) {
-      console.log('Team data loaded:', selectedTeamData);
       
       // Load team members as participants
       if (selectedTeamData.team_member && Array.isArray(selectedTeamData.team_member)) {
-        console.log('Team members:', selectedTeamData.team_member);
         const teamMembers = selectedTeamData.team_member.map((member: any) => {
           const user = users?.find((u: any) => u.name === member.user);
-          console.log('Processing member:', member, 'Found user:', user);
           return {
             reference_doctype: 'User',
             reference_docname: member.user || '',
@@ -192,7 +188,6 @@ export const EventModal: React.FC<EventModalProps> = ({ isOpen, onClose, onSucce
           };
         }).filter((p: any) => p.reference_docname); // Remove empty entries
         
-        console.log('Final team members to set:', teamMembers);
         setSelectedParticipants(teamMembers);
       } else {
         console.log('No team members found or not an array');
