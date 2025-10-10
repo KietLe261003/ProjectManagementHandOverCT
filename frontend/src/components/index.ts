@@ -7,6 +7,7 @@ export { LoadingSpinner } from './LoadingSpinner';
 export { FileAttachments } from './FileAttachments';
 export { default as CommentList } from './CommentList';
 export { default as DescriptionDisplay } from './DescriptionDisplay';
+export { RecentActivities } from './RecentActivities';
 
 // Input components
 export { Combobox } from './input/Combobox';
