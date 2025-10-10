@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Calendar, Clock, MapPin, Plus, Video, FileText, CheckCircle, Search } from 'lucide-react';
 import type { Event } from '@/types/Desk/Event';
 import { useEvents, useDeleteEvent, EventService } from '@/services/eventService';
-import { EventModal } from './EventModal';
+import { CreateEventModal } from './CreateEventModal';
+import { EditEventModal } from './EditEventModal';
 import { EventsCalendar } from '@/components/EventsCalendar';
 import { useUserRoles } from '@/hooks/useUserRoles';
 import { useFrappeGetDocList } from 'frappe-react-sdk';
@@ -192,13 +193,24 @@ export const MeetingsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Modal */}
-      <EventModal 
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSuccess={handleModalSuccess}
-        event={selectedEvent}
-      />
+      {/* Create Modal */}
+      {isModalOpen && !selectedEvent && (
+        <CreateEventModal 
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          onSuccess={handleModalSuccess}
+        />
+      )}
+
+      {/* Edit Modal */}
+      {isModalOpen && selectedEvent && (
+        <EditEventModal 
+          isOpen={isModalOpen}
+          event={selectedEvent}
+          onClose={() => setIsModalOpen(false)}
+          onSuccess={handleModalSuccess}
+        />
+      )}
 
       {/* Header */}
       <div className="flex justify-between items-center">

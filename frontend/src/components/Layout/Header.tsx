@@ -9,7 +9,7 @@ import { useFrappeAuth } from 'frappe-react-sdk';
 import { handleTokenExpiry, getLoginUrl } from '@/utils/authUtils';
 import { toast } from '@/utils/toastUtils';
 import { NotificationPanel } from '@/components/NotificationPanel';
-import { useNavigate } from 'react-router-dom';
+
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -21,7 +21,6 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   const { logout } = useFrappeAuth();
   const { unreadCount } = useUnreadNotificationCount();
   const { data: events } = useEvents();
-  const navigate = useNavigate();
   const { isAdministrator } = useUserRoles();
   
   // Count today's open events

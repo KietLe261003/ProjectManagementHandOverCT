@@ -241,7 +241,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose })
                     <div
                       key={event.name}
                       className="p-4 hover:bg-gray-50 transition-colors cursor-pointer"
-                      onClick={() => navigate(`/todo/meetings/${event.name}`)}
+                      onClick={() => navigate(`/meetings/${event.name}`)}
                     >
                       <div className="flex items-start gap-3">
                         <div className="flex-shrink-0">
@@ -328,7 +328,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose })
       {activeTab === 'events' && latestParticipantEvents && latestParticipantEvents.length > 0 && (
         <div className="border-t border-gray-200 p-3">
           <button 
-            onClick={() => navigate('/todo/meetings')}
+            onClick={() => navigate('/meetings')}
             className="w-full text-sm text-blue-600 hover:text-blue-700 font-medium"
           >
             View all events

@@ -10,6 +10,8 @@ import { ProjectOverview } from './components/ProjectOverview.tsx';
 //import { TimeTracking } from '../../../components/TimeTracking';
 //import { CostAnalysis } from '../../../components/CostAnalysis';
 import { LoadingSpinner } from '../../components/LoadingSpinner.tsx';
+import { RecentActivities } from '../../components';
+import { useUserRoles } from '../../hooks/useUserRoles.ts';
 
 export const Dashboard: React.FC = () => {
   const { 
@@ -23,16 +25,9 @@ export const Dashboard: React.FC = () => {
     isLoading 
   } = useProjectData();
 
-  // const { data } = useFrappeGetDocList<Department>('Department', {
-  //   fields: ['name', 'department_name', 'company'],
-  //   limit: 20,
-  //   orderBy: {
-  //     field: 'creation',
-  //     order: 'desc',
-  //   },
-  // });  
-  //console.log(data);
-  // console.log(allProjects);
+  // Check if user has Project Manager, Projects Manager, or Administrator role
+  const { roles, isAdministrator } = useUserRoles();
+  const canViewActivities = isAdministrator || roles.includes('Project Manager') || roles.includes('Projects Manager');
 
   if (isLoading) {
     return (
@@ -81,9 +76,11 @@ export const Dashboard: React.FC = () => {
           selectedProject={selectedProject}
         />
 
-        {/*<ProjectIssuesSummary /> */}
+        {/* Recent Activities - Only for Project Manager and Projects Manager */}
+        {canViewActivities && <RecentActivities className="mt-6" />}
+        
 
-        {/* <ProjectGanttChart 
+        {/*<ProjectIssuesSummary /> */}        {/* <ProjectGanttChart 
           projects={filteredData.filteredProjects}
           tasks={filteredData.filteredTasks}
         /> */}
