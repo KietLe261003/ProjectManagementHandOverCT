@@ -21,6 +21,7 @@ export * from './salesInvoiceService';
 export * from './deliveryNoteService';
 export * from './paymentEntryService';
 export * from './userNoteService';
+export * from './dashboardDataService';
 
 // Purchase Module Services
 export * from './purchase/purchaseRequestService';
