@@ -13,6 +13,7 @@ interface AdminTasksViewProps {
   setSelectedMember: (id: string | null) => void;
   formatDate: (dateString: string) => { formatted: string; isOverdue: boolean; display: string };
   handleTaskClick: (task: any) => void;
+  onTaskUpdated?: () => void; // Callback to refresh data after task update
 }
 
 const AdminTasksView: React.FC<AdminTasksViewProps> = ({
@@ -22,10 +23,11 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
   setSelectedMember,
   formatDate,
   handleTaskClick,
+  onTaskUpdated,
 }) => {
   // For admin, we'll use the first team or create a comprehensive view
   // Admin should see all data, so we use team data with empty string to get all
-  const { allTransformedTasks, isLoading } = useTeamData({
+  const { allTransformedTasks, isLoading, mutate: mutateTeamData } = useTeamData({
     team: '' // Empty team to get all users data
   });
 
@@ -481,9 +483,10 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
   const refreshAllData = React.useCallback(async () => {
     await Promise.all([
       mutateTeamsList(),
-      mutateProjectsList()
+      mutateProjectsList(),
+      mutateTeamData ? mutateTeamData() : Promise.resolve()
     ]);
-  }, [mutateTeamsList, mutateProjectsList]);
+  }, [mutateTeamsList, mutateProjectsList, mutateTeamData]);
 
   // Expose refresh function via window object for external access (optional)
   React.useEffect(() => {
@@ -492,6 +495,20 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
       delete (window as any).refreshAdminTasksData;
     };
   }, [refreshAllData]);
+
+  // Call onTaskUpdated callback when provided (triggered from parent)
+  React.useEffect(() => {
+    if (onTaskUpdated) {
+      // This will be called from parent component when task is updated
+      const handleUpdate = async () => {
+        await refreshAllData();
+      };
+      (window as any).triggerAdminTasksRefresh = handleUpdate;
+      return () => {
+        delete (window as any).triggerAdminTasksRefresh;
+      };
+    }
+  }, [onTaskUpdated, refreshAllData]);
 
   if (teamDataError) {
     return (

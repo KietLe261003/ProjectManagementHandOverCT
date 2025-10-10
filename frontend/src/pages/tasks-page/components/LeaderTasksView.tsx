@@ -15,6 +15,7 @@ interface LeaderTasksViewProps {
   formatDate: (dateString: string) => { formatted: string; isOverdue: boolean; display: string };
   handleTaskClick: (task: any) => void;
   teamName?: string[] | null;
+  onTaskUpdated?: () => void; // Callback to refresh data after task update
 }
 
 const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
@@ -24,7 +25,8 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
   setSelectedMember,
   formatDate,
   handleTaskClick,
-  teamName
+  teamName,
+  onTaskUpdated,
 }) => {
   const status = useAllTaskOfTeam();
   
@@ -191,6 +193,20 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
       delete (window as any).refreshLeaderTasksData;
     };
   }, [refreshAllData]);
+
+  // Call onTaskUpdated callback when provided (triggered from parent)
+  React.useEffect(() => {
+    if (onTaskUpdated) {
+      // This will be called from parent component when task is updated
+      const handleUpdate = async () => {
+        await refreshAllData();
+      };
+      (window as any).triggerLeaderTasksRefresh = handleUpdate;
+      return () => {
+        delete (window as any).triggerLeaderTasksRefresh;
+      };
+    }
+  }, [onTaskUpdated, refreshAllData]);
 
   // State để điều khiển dialog assign task
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
