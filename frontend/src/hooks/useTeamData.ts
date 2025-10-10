@@ -18,7 +18,7 @@ export interface TeamMemberData {
 }
 
 export const useTeamData = ({team}:{team:string}) => {
-  const {data: teamMember1,isLoading: isLoadingTeamMembers, error: teamMembersError }=useFrappeGetDoc<Team>('Team',team)
+  const {data: teamMember1,isLoading: isLoadingTeamMembers, error: teamMembersError, mutate: mutateTeam }=useFrappeGetDoc<Team>('Team',team)
   const teamMembers=teamMember1?.team_member || [];
   
   // Check if current user is Administrator
@@ -26,7 +26,7 @@ export const useTeamData = ({team}:{team:string}) => {
   const isAdmin = currentUser === "Administrator";
   
   // Fetch user data to get full names and avatars
-  const { data: users, isLoading: isLoadingUsers, error: usersError } = useFrappeGetDocList<User>('User', {
+  const { data: users, isLoading: isLoadingUsers, error: usersError, mutate: mutateUsers } = useFrappeGetDocList<User>('User', {
     fields: ['name', 'full_name', 'user_image', 'first_name', 'last_name', 'email'],
     limit: 0
   });
@@ -38,10 +38,10 @@ export const useTeamData = ({team}:{team:string}) => {
   const hasTeamMemberPermission = !teamMembersError || !teamMembersError.message?.includes('PermissionError');
 
   // Fetch all team tasks
-  const { allTasks, allSubTasks, isLoading: isLoadingTasks, error: tasksError } = useAllTeamTasks();
+  const { allTasks, allSubTasks, isLoading: isLoadingTasks, error: tasksError, mutate: mutateTasks } = useAllTeamTasks();
 
   // Fetch all todos to get correct task assignments
-  const { todos, isLoading: isLoadingTodos, error: todosError } = useAllTodos();
+  const { todos, isLoading: isLoadingTodos, error: todosError, mutate: mutateTodos } = useAllTodos();
 
   // Transform all tasks to TaskItem format
   const allTransformedTasks = useMemo((): TaskItem[] => {
@@ -190,6 +190,17 @@ export const useTeamData = ({team}:{team:string}) => {
       };
     });
   }, [teamMembers, users, allTransformedTasks, teamMembersError, simpleTeamData, isAdmin, currentUser]);
+
+  // Combined mutate function to refresh all data
+  const mutate = async () => {
+    await Promise.all([
+      mutateTeam(),
+      mutateUsers(),
+      mutateTasks(),
+      mutateTodos()
+    ]);
+  };
+
   return {
     teamMembersData,
     allTransformedTasks,
@@ -197,6 +208,7 @@ export const useTeamData = ({team}:{team:string}) => {
     error: (teamMembersError && !teamMembersError.message?.includes('PermissionError')) ? teamMembersError : (usersError || tasksError || todosError),
     teamMembers,
     users,
-    hasTeamMemberPermission
+    hasTeamMemberPermission,
+    mutate
   };
 };

@@ -35,6 +35,9 @@ export const TasksPage: React.FC = () => {
   const [selectedSubTaskForEdit, setSelectedSubTaskForEdit] =
     React.useState<TaskItem | null>(null);
 
+  // State to trigger admin tasks refresh
+  const [adminTasksRefreshTrigger, setAdminTasksRefreshTrigger] = React.useState(0);
+
   // Fetch user's assigned tasks and subtasks
   const { tasks, subTasks, isLoading, error, mutate, currentUser } = useUserAssignedTasks();
   
@@ -118,6 +121,7 @@ export const TasksPage: React.FC = () => {
   const {
     teamMembersData,
     error: teamDataError,
+    mutate: mutateTeamData
   } = useTeamData({team:teams && teams.length > 0 ? teams[0].name : ''});
 
   // For admin, get all users in the system
@@ -216,11 +220,17 @@ export const TasksPage: React.FC = () => {
   };
 
   // Handle modal success
-  const handleModalSuccess = () => {
-    mutate(); // Refresh data
-    if (currentView === "leader") {
-      // Refresh team data if needed
+  const handleModalSuccess = async () => {
+    // Refresh user's assigned tasks
+    await mutate();
+    
+    // Refresh team data for leader/admin views
+    if (mutateTeamData) {
+      await mutateTeamData();
     }
+
+    // Trigger admin tasks refresh
+    setAdminTasksRefreshTrigger(prev => prev + 1);
   };
 
   return (
@@ -260,6 +270,8 @@ export const TasksPage: React.FC = () => {
               formatDate={formatDate}
               handleTaskClick={handleTaskClick}
               teamName={teams && teams.length > 0 ? teams.map(t => t.name) : []}
+              onTaskUpdated={handleModalSuccess}
+              key={adminTasksRefreshTrigger}
             />
           )}
 
@@ -272,6 +284,8 @@ export const TasksPage: React.FC = () => {
               setSelectedMember={setSelectedMember}
               formatDate={formatDate}
               handleTaskClick={handleTaskClick}
+              onTaskUpdated={handleModalSuccess}
+              key={adminTasksRefreshTrigger}
             />
           )}
         </main>
@@ -284,6 +298,7 @@ export const TasksPage: React.FC = () => {
         isOpen={editModalOpen}
         onClose={handleModalClose}
         onSuccess={handleModalSuccess}
+        readOnlyPhaseAndAssignment={true}
       />
 
       {/* Edit SubTask Modal */}
@@ -293,6 +308,7 @@ export const TasksPage: React.FC = () => {
         isOpen={editSubTaskModalOpen}
         onClose={handleSubTaskModalClose}
         onSuccess={handleModalSuccess}
+        readOnlyAssignment={true}
       />
     </div>
   );
