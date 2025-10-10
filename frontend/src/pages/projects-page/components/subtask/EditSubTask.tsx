@@ -10,6 +10,7 @@ import { useTaskProgressCalculation } from '@/services/taskProgressService';
 import { toast } from "sonner";
 import { CKEditor } from '@ckeditor/ckeditor5-react';
 import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
+import { Link } from 'react-router-dom';
 
 function Base64UploadPlugin(editor: any) {
   const fileRepository = editor.plugins.get('FileRepository');
@@ -49,17 +50,18 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
     filters: [['reference_type', '=', 'SubTask'], ['reference_name', '=', subtask?.name || '']],
   });
   
-  // const { data: projectData } = useFrappeGetDocList("Project", {
-  //     fields: ["project_name"],
-  //     filters: [["name", "=", projectName]],
-  //   });
-  
-  //   const { data: taskData } = useFrappeGetDocList("Task", {
-  //     fields: ["name", "subject"],
-  //     filters: [["name", "=", subtask?.task || ""]],
-  //     limit: 1,
-  //   });
-  //   const currentTaskPhase = taskData?.[0]?.project_phase || '';
+  const { data: projectData } = useFrappeGetDocList("Project", {
+      fields: ["project_name"],
+      filters: [["name", "=", projectName]],
+      limit:1,
+    });
+  const projectSubject = projectData?.[0]?.project_name || '';
+
+    const { data: taskData } = useFrappeGetDocList("Task", {
+      fields: ["name", "subject"],
+      filters: [["name", "=", subtask?.task || ""]],
+      limit:1,
+    });
   
   const [formData, setFormData] = useState({
     subject: '',
@@ -227,9 +229,15 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
         <DialogHeader>
           <DialogTitle>Edit SubTask</DialogTitle>
           <DialogDescription>
-            {/* Project: <strong>{projectName }</strong>
-            Phase: <strong>{currentTaskPhase}</strong>
-            Task: <strong>{taskData?.[0]?.subject || subtask?.task}</strong> */}
+            Project:{" "}
+            <Link
+              to={`/projects/${projectName}`}
+              className="font-semibold text-blue-600 hover:underline cursor-pointer"
+            >
+              {projectSubject || projectName}
+            </Link>
+            <br/>
+            Task: <strong>{taskData?.[0]?.subject || subtask?.task}</strong>
           </DialogDescription>
         </DialogHeader>
         
