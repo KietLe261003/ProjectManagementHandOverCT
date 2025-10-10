@@ -56,28 +56,31 @@ export const EventsCalendar: React.FC<EventsCalendarProps> = ({ events, onSelect
     });
   }, [events]);
 
-  // Event style getter - color based on event category
+  // Event style getter - color based on event category and status
   const eventStyleGetter = (event: CalendarEvent) => {
     const eventData = event.resource;
     let backgroundColor = '#3b82f6'; // Default blue
     
-    switch (eventData.event_category) {
-      case 'Meeting':
-        backgroundColor = '#3b82f6'; // Blue
-        break;
-      case 'Event':
-        backgroundColor = '#10b981'; // Green
-        break;
-      case 'Call':
-        backgroundColor = '#8b5cf6'; // Purple
-        break;
-      default:
-        backgroundColor = '#6b7280'; // Gray
-    }
-
-    // Lighter color for completed events
-    if (eventData.status === 'Completed') {
-      backgroundColor = '#d1d5db'; // Light gray
+    // Priority 1: Status-based colors (override category colors)
+    if (eventData.status === 'Cancelled') {
+      backgroundColor = '#ef4444'; // Red for cancelled
+    } else if (eventData.status === 'Completed') {
+      backgroundColor = '#d1d5db'; // Light gray for completed
+    } else {
+      // Priority 2: Category-based colors (for Open events)
+      switch (eventData.event_category) {
+        case 'Meeting':
+          backgroundColor = '#3b82f6'; // Blue
+          break;
+        case 'Event':
+          backgroundColor = '#10b981'; // Green
+          break;
+        case 'Call':
+          backgroundColor = '#8b5cf6'; // Purple
+          break;
+        default:
+          backgroundColor = '#6b7280'; // Gray
+      }
     }
 
     return {
@@ -205,6 +208,10 @@ export const EventsCalendar: React.FC<EventsCalendarProps> = ({ events, onSelect
           <div className="flex items-center gap-2">
             <div className="w-4 h-4 rounded" style={{ backgroundColor: '#8b5cf6' }}></div>
             <span className="text-gray-600">Call</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 rounded" style={{ backgroundColor: '#ef4444' }}></div>
+            <span className="text-gray-600">Đã hủy</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-4 h-4 rounded" style={{ backgroundColor: '#d1d5db' }}></div>

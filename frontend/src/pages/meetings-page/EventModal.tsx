@@ -52,10 +52,13 @@ export const EventModal: React.FC<EventModalProps> = ({ isOpen, onClose, onSucce
   const { data: selectedTeamData } = useFrappeGetDoc('Team', selectedTeamId || undefined);
   console.log('Selected Team Data:', selectedTeamData);
 
-  // Fetch projects for the selected team (only when team is selected)
+  // Fetch projects for the selected team (only Open projects when team is selected)
   const { data: teamProjects } = useFrappeGetDocList('Project', {
     fields: ['name', 'project_name', 'status'],
-    filters: selectedTeamId ? [['team', '=', selectedTeamId]] : undefined,
+    filters: selectedTeamId ? [
+      ['team', '=', selectedTeamId],
+      ['status', '=', 'Open']
+    ] : undefined,
     limit: 1000
   }, selectedTeamId ? undefined : { enabled: false }); // Disable query when no team selected
 
@@ -225,6 +228,17 @@ export const EventModal: React.FC<EventModalProps> = ({ isOpen, onClose, onSucce
       // Combine date and time
       const starts_on = `${startDate} ${startTime}:00`;
       const ends_on = formData.all_day ? undefined : `${endDate} ${endTime}:00`;
+
+      // Validate: Start time must be before end time
+      if (!formData.all_day && ends_on) {
+        const startDateTime = new Date(starts_on);
+        const endDateTime = new Date(ends_on);
+        
+        if (startDateTime >= endDateTime) {
+          alert('Giờ bắt đầu phải trước giờ kết thúc!');
+          return;
+        }
+      }
 
       const eventData: Partial<Event> = {
         ...formData,

@@ -6,6 +6,7 @@ import { useEvents, useDeleteEvent, EventService } from '@/services/eventService
 import { EventModal } from './EventModal';
 import { EventsCalendar } from '@/components/EventsCalendar';
 import { useUserRoles } from '@/hooks/useUserRoles';
+import { useFrappeGetDocList } from 'frappe-react-sdk';
 
 const meetingTypes = [
   { value: 'all', label: 'Tất cả cuộc họp' },
@@ -39,6 +40,7 @@ export const MeetingsPage: React.FC = () => {
   const navigate = useNavigate();
   const [selectedType, setSelectedType] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
+  const [selectedTeam, setSelectedTeam] = useState('all');
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -49,6 +51,12 @@ export const MeetingsPage: React.FC = () => {
   // Fetch events from API
   const { data: events, isLoading, error, mutate } = useEvents();
   const { deleteDoc } = useDeleteEvent();
+  
+  // Fetch teams for filter
+  const { data: teams } = useFrappeGetDocList('Team', {
+    fields: ['name'],
+    limit: 1000
+  });
   
   // Check user roles for permissions
   const { roles, hasProjectsManager, isAdministrator } = useUserRoles();
@@ -65,16 +73,33 @@ export const MeetingsPage: React.FC = () => {
   const filteredEvents = useMemo(() => {
     if (!events) return [];
     
-    return events.filter(event => {
+    let filtered = events.filter(event => {
       const matchesType = selectedType === 'all' || event.event_category === selectedType;
       const matchesStatus = selectedStatus === 'all' || event.status === selectedStatus;
+      const matchesTeam = selectedTeam === 'all' || event.reference_docname === selectedTeam;
       const matchesSearch = searchTerm === '' || 
         event.subject.toLowerCase().includes(searchTerm.toLowerCase()) ||
         event.description?.toLowerCase().includes(searchTerm.toLowerCase());
       
-      return matchesType && matchesStatus && matchesSearch;
+      return matchesType && matchesStatus && matchesTeam && matchesSearch;
     });
-  }, [events, selectedType, selectedStatus, searchTerm]);
+    
+    // Sort: Open events first (by start time), then other events
+    filtered.sort((a, b) => {
+      // Both Open: sort by start time (nearest first)
+      if (a.status === 'Open' && b.status === 'Open') {
+        return new Date(a.starts_on).getTime() - new Date(b.starts_on).getTime();
+      }
+      // Only a is Open: a comes first
+      if (a.status === 'Open') return -1;
+      // Only b is Open: b comes first
+      if (b.status === 'Open') return 1;
+      // Both not Open: sort by start time (newest first)
+      return new Date(b.starts_on).getTime() - new Date(a.starts_on).getTime();
+    });
+    
+    return filtered;
+  }, [events, selectedType, selectedStatus, selectedTeam, searchTerm]);
 
   // Pagination
   const totalPages = Math.ceil(filteredEvents.length / itemsPerPage);
@@ -86,7 +111,7 @@ export const MeetingsPage: React.FC = () => {
   // Reset pagination when search or filter changes
   React.useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, selectedType, selectedStatus]);
+  }, [searchTerm, selectedType, selectedStatus, selectedTeam]);
 
   const getTypeColor = (type?: string) => {
     switch (type) {
@@ -302,13 +327,31 @@ export const MeetingsPage: React.FC = () => {
             </select>
           </div>
 
+          {/* Team Filter */}
+          <div className="flex items-center space-x-2">
+            <label className="text-sm font-medium text-gray-700 whitespace-nowrap">Team:</label>
+            <select
+              value={selectedTeam}
+              onChange={(e) => setSelectedTeam(e.target.value)}
+              className="border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            >
+              <option value="all">Tất cả</option>
+              {teams?.map((team: any) => (
+                <option key={team.name} value={team.name}>
+                  {team.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Clear Filters */}
-          {(searchTerm || selectedType !== 'all' || selectedStatus !== 'all') && (
+          {(searchTerm || selectedType !== 'all' || selectedStatus !== 'all' || selectedTeam !== 'all') && (
             <button
               onClick={() => {
                 setSearchTerm('');
                 setSelectedType('all');
                 setSelectedStatus('all');
+                setSelectedTeam('all');
               }}
               className="px-3 py-2 text-sm text-gray-600 hover:text-gray-800 underline whitespace-nowrap"
             >
