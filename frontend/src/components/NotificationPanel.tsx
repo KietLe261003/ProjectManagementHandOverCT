@@ -4,6 +4,7 @@ import { useNotifications, useMarkNotificationRead } from '@/services/notificati
 import { useEvents } from '@/services/eventService';
 import { formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
+import { useNavigate } from 'react-router-dom';
 
 interface NotificationPanelProps {
   onClose?: () => void;
@@ -16,6 +17,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose })
   const { data: notifications, isLoading: notificationsLoading, mutate: refreshNotifications } = useNotifications();
   const { data: events, isLoading: eventsLoading } = useEvents();
   const { markAsRead } = useMarkNotificationRead();
+  const navigate = useNavigate();
 
   const unreadNotifications = notifications?.filter(n => n.read === 0) || [];
   
@@ -27,7 +29,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose })
   }) || [];
 
   // Get latest events where user is participant (for notification panel)
-  // Sort by creation date (newest first) and show upcoming events
+  // Sort: Open events first (by start time - nearest first), then other events
   const latestParticipantEvents = events?.filter(e => {
     // Only show upcoming or recent events (within last 7 days or future)
     const eventDate = new Date(e.starts_on);
@@ -38,7 +40,15 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose })
     return eventDate >= sevenDaysAgo;
   })
   .sort((a, b) => {
-    // Sort by creation date, newest first
+    // Priority 1: Open events first, sorted by start time (nearest first)
+    if (a.status === 'Open' && b.status === 'Open') {
+      return new Date(a.starts_on).getTime() - new Date(b.starts_on).getTime();
+    }
+    // Only a is Open: a comes first
+    if (a.status === 'Open') return -1;
+    // Only b is Open: b comes first
+    if (b.status === 'Open') return 1;
+    // Priority 2: Both not Open - sort by creation date (newest first)
     return new Date(b.creation).getTime() - new Date(a.creation).getTime();
   })
   .slice(0, 10) || []; // Show only latest 10
@@ -231,7 +241,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose })
                     <div
                       key={event.name}
                       className="p-4 hover:bg-gray-50 transition-colors cursor-pointer"
-                      onClick={() => window.location.href = `/meetings/${event.name}`}
+                      onClick={() => navigate(`/todo/meetings/${event.name}`)}
                     >
                       <div className="flex items-start gap-3">
                         <div className="flex-shrink-0">
@@ -318,7 +328,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose })
       {activeTab === 'events' && latestParticipantEvents && latestParticipantEvents.length > 0 && (
         <div className="border-t border-gray-200 p-3">
           <button 
-            onClick={() => window.location.href = '/meetings'}
+            onClick={() => navigate('/todo/meetings')}
             className="w-full text-sm text-blue-600 hover:text-blue-700 font-medium"
           >
             View all events
