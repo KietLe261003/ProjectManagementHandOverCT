@@ -197,19 +197,24 @@ export const EventModal: React.FC<EventModalProps> = ({ isOpen, onClose, onSucce
     }
   }, [selectedTeamData, users, event]);
 
+  // Clear projects when team is deselected (for new events)
+  useEffect(() => {
+    if (!event && !selectedTeamId) {
+      setSelectedProjects([]);
+      setSelectedParticipants([]);
+    }
+  }, [selectedTeamId, event]);
+
   // Auto-load projects as links when team is selected (only for new events)
   useEffect(() => {
     // Only auto-load if not editing an existing event
-    if (!event && teamProjects && teamProjects.length > 0) {
+    if (!event && teamProjects && teamProjects.length > 0 && selectedTeamId) {
       const projectLinks = teamProjects.map((project: any) => ({
         link_doctype: 'Project',
         link_name: project.name
       }));
       
       setSelectedProjects(projectLinks);
-    } else if (!selectedTeamId && !event) {
-      // Clear projects when no team is selected (only for new events)
-      setSelectedProjects([]);
     }
   }, [teamProjects, selectedTeamId, event]);
 

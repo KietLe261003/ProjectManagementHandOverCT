@@ -3,6 +3,7 @@ import { Bell, Search, Menu, LogOut, Settings, ChevronDown } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useCurrentUser, useCurrentUserProfile } from '@/services/userService';
 import { useUnreadNotificationCount } from '@/services/notificationService';
+import { useEvents } from '@/services/eventService';
 import { useFrappeAuth } from 'frappe-react-sdk';
 import { handleTokenExpiry, getLoginUrl } from '@/utils/authUtils';
 import { toast } from '@/utils/toastUtils';
@@ -17,6 +18,20 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   const { currentUserProfile } = useCurrentUserProfile();
   const { logout } = useFrappeAuth();
   const { unreadCount } = useUnreadNotificationCount();
+  const { data: events } = useEvents();
+  
+  // Count today's open events
+  const todayOpenEventsCount = React.useMemo(() => {
+    if (!events) return 0;
+    const today = new Date();
+    return events.filter(e => {
+      const eventDate = new Date(e.starts_on);
+      return eventDate.toDateString() === today.toDateString() && e.status === 'Open';
+    }).length;
+  }, [events]);
+  
+  // Total badge count = unread notifications + today's open events
+  const totalBadgeCount = unreadCount + todayOpenEventsCount;
 
   const handleLogout = async () => {
     try {
@@ -140,8 +155,10 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
             <PopoverTrigger asChild>
               <button className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors duration-200">
                 <Bell className="h-5 w-5 text-gray-600" />
-                {unreadCount > 0 && (
-                  <span className="absolute top-1 right-1 h-2 w-2 bg-red-500 rounded-full"></span>
+                {totalBadgeCount > 0 && (
+                  <span className="absolute -top-1 -right-1 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white bg-red-500 rounded-full min-w-[20px]">
+                    {totalBadgeCount}
+                  </span>
                 )}
               </button>
             </PopoverTrigger>
