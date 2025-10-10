@@ -672,14 +672,7 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                               {teamTaskCounts[teamName]}
                             </div>
                           )}
-                          
-                          {/* Team Task Count Badge */}
-                          {teamTaskCounts[teamName] > 0 && (
-                            <div className="flex items-center justify-center w-8 h-8 rounded bg-orange-100 text-orange-600 text-xs font-bold shadow-sm">
-                              {teamTaskCounts[teamName]}
-                            </div>
-                          )}
-                          
+                                                    
                           {/* Statistics Icon */}
                           <button
                             onClick={(e) => {
@@ -728,17 +721,6 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                                     )}
                                   </div>
                                   <p className="text-xs text-slate-500 truncate">{member.id}</p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  {/* Member Task Count Badge */}
-                                  {userTaskCounts[member.id] > 0 && (
-                                    <div className="flex items-center justify-center w-7 h-7 rounded bg-blue-100 text-blue-600 text-xs font-bold shadow-sm">
-                                      {userTaskCounts[member.id]}
-                                    </div>
-                                  )}
-                                  {selectedMember === member.id && (
-                                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                                  )}
                                 </div>
                                 <div className="flex items-center gap-2">
                                   {/* Member Task Count Badge */}

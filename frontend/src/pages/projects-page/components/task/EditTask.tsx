@@ -204,17 +204,20 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   });
   const [isCreatePhaseModalOpen, setIsCreatePhaseModalOpen] = useState(false);
 
-  // Update form data when task changes
+  // Track if form has been initialized to prevent resetting while editing
+  const [isFormInitialized, setIsFormInitialized] = useState(false);
+
+  // Update form data when task changes (only on initial load or when modal opens)
   useEffect(() => {
-    if (task) {
+    if (task && isOpen && !isFormInitialized) {
       // Find current assignment from existing ToDos
       const currentAssignment = existingToDos?.[0]?.allocated_to || '';
       
       // Get current team and approver from TaskTeam_Approver
       const currentTaskTeam = existingTaskTeamApprover?.[0];
       
-      // Strip HTML tags from description
-      const cleanDescription = task.description;
+      // Ensure description is always a string, never null or undefined
+      const cleanDescription = task.description || '';
       
       setFormData({
         subject: task.subject || '',
@@ -229,8 +232,15 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
         approver: currentTaskTeam?.approver || '',
         selectedPhase: currentTaskPhase, // Use currentTaskPhase instead
       });
+      
+      setIsFormInitialized(true);
     }
-  }, [task, existingToDos, existingTaskTeamApprover, currentTaskPhase]); // Updated dependency
+    
+    // Reset initialization flag when modal closes
+    if (!isOpen) {
+      setIsFormInitialized(false);
+    }
+  }, [task, existingToDos, existingTaskTeamApprover, currentTaskPhase, isOpen, isFormInitialized]); // Updated dependency
 
   // Check if task has subtasks when subtasks data changes
   useEffect(() => {
@@ -447,6 +457,9 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
       // Refresh all data after successful update
       await mutateAllData();
       
+      // Reset initialization flag so form can be re-initialized next time
+      setIsFormInitialized(false);
+      
       if (onSuccess) {
         onSuccess();
       }
@@ -474,29 +487,8 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   };
 
   const handleCancel = () => {
-    if (task) {
-      const currentAssignment = existingToDos?.[0]?.allocated_to || '';
-      
-      // Get current team and approver from TaskTeam_Approver
-      const currentTaskTeam = existingTaskTeamApprover?.[0];
-      
-      // Strip HTML tags from description
-      const cleanDescription = task.description ? task.description.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() : '';
-      
-      setFormData({
-        subject: task.subject || '',
-        status: task.status || 'Open',
-        priority: task.priority || 'Medium',
-        exp_start_date: task.exp_start_date ? task.exp_start_date.split(' ')[0] : '',
-        exp_end_date: task.exp_end_date ? task.exp_end_date.split(' ')[0] : '',
-        progress: task.progress || 0,
-        description: cleanDescription,
-        assign_to: currentAssignment,
-        team: currentTaskTeam?.team || '',
-        approver: currentTaskTeam?.approver || '',
-        selectedPhase: currentTaskPhase, // Use currentTaskPhase instead of empty string
-      });
-    }
+    // Reset initialization flag so form can be re-initialized next time
+    setIsFormInitialized(false);
     onClose();
   };
 
@@ -756,7 +748,7 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
             <Label htmlFor="description">Description</Label>
             <CKEditor
               editor={ClassicEditor as any}
-              data={formData.description}
+              data={formData.description || ''}
               disabled={isSubmitting}
               onChange={(_, editor) => handleInputChange('description', editor.getData())}
               config={{
