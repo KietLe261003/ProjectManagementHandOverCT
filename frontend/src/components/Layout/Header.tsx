@@ -1,13 +1,15 @@
 import React from 'react';
-import { Bell, Search, Menu, LogOut, Settings, ChevronDown } from 'lucide-react';
+import { Bell, Search, Menu, LogOut, Settings, ChevronDown, Factory } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useCurrentUser, useCurrentUserProfile } from '@/services/userService';
 import { useUnreadNotificationCount } from '@/services/notificationService';
 import { useEvents } from '@/services/eventService';
+import { useUserRoles } from '@/hooks/useUserRoles';
 import { useFrappeAuth } from 'frappe-react-sdk';
 import { handleTokenExpiry, getLoginUrl } from '@/utils/authUtils';
 import { toast } from '@/utils/toastUtils';
 import { NotificationPanel } from '@/components/NotificationPanel';
+import { useNavigate } from 'react-router-dom';
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -19,6 +21,8 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   const { logout } = useFrappeAuth();
   const { unreadCount } = useUnreadNotificationCount();
   const { data: events } = useEvents();
+  const navigate = useNavigate();
+  const { isAdministrator } = useUserRoles();
   
   // Count today's open events
   const todayOpenEventsCount = React.useMemo(() => {
@@ -220,6 +224,15 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
                     <Settings className="h-4 w-4 text-gray-500" />
                     <span className="text-sm text-gray-700">Settings</span>
                   </button>
+                  {isAdministrator && (
+                    <button 
+                      onClick={() => window.location.href = `${window.location.origin}/factory`}
+                      className="w-full flex items-center space-x-3 px-3 py-2 text-left rounded-lg hover:bg-gray-100 transition-colors duration-200"
+                    >
+                      <Factory className="h-4 w-4 text-gray-500" />
+                      <span className="text-sm text-gray-700">Quản lý nhà máy</span>
+                    </button>
+                  )}
                   <button 
                     onClick={handleLogout}
                     className="w-full flex items-center space-x-3 px-3 py-2 text-left rounded-lg hover:bg-red-50 transition-colors duration-200 text-red-600"
