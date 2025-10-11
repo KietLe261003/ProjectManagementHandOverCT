@@ -90,7 +90,8 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
   const { data: projectData, mutate: mutateProjectData } = useFrappeGetDoc('Project', projectName);
   // console.log(projectData);
   const {roles}=useUserRoles();
-  const hasProjectManager = roles.includes('Projects Manager') || roles.includes('Administrator');
+  const hasProjectManager = roles.includes('Projects Manager') 
+  || roles.includes('Administrator') || roles.includes("Project Manager");
   // Get project users for permission checking
   const projectUsersData = projectData?.users || [];
   
@@ -181,11 +182,18 @@ const EditTask: React.FC<EditTaskProps> = ({ task, projectName, isOpen, onClose,
       return true;
     }
 
-    // Check if user is Project Manager (Owner Substitute)
+    // Check if user is Project Manager
     const currentUserInProject = projectUsersData.find((user: any) => user.user === currentUser);
-    if (currentUserInProject?.project_status === 'Project Manager (Owner Substitute)') {
+    if (currentUserInProject?.project_status === 'Project Manager') {
       return true;
     }
+
+    // Check if user is Projects Manager (another status in project users)
+    if (currentUserInProject?.project_status === 'Projects Manager') {
+      return true;
+    }
+
+    // Check if user has Projects Manager or Project Manager role
     if (hasProjectManager) {
       return true;
     }
