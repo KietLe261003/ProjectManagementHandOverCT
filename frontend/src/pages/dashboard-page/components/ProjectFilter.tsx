@@ -162,7 +162,7 @@ export const ProjectFilter: React.FC<ProjectFilterProps> = ({
                 >
                   <option value="all">Tất cả dự án</option>
                   {filteredProjects.map((project) => (
-                    <option key={project.name} value={project.project_name}>
+                    <option key={project.name} value={project.name}>
                       {project.project_name}
                     </option>
                   ))}
@@ -189,7 +189,7 @@ export const ProjectFilter: React.FC<ProjectFilterProps> = ({
                     )}
                     {filters.selectedProject !== 'all' && (
                       <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                        Dự án: {filteredProjects.find(p => p.project_name === filters.selectedProject)?.project_name}
+                        Dự án: {filteredProjects.find(p => p.name === filters.selectedProject)?.project_name}
                         <button
                           onClick={() => handleFilterChange('selectedProject', 'all')}
                           className="ml-1 text-green-600 hover:text-green-800"

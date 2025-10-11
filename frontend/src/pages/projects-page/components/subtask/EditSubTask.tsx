@@ -10,6 +10,7 @@ import { useTaskProgressCalculation } from '@/services/taskProgressService';
 import { toast } from "sonner";
 import { CKEditor } from '@ckeditor/ckeditor5-react';
 import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
+import { Link } from 'react-router-dom';
 
 function Base64UploadPlugin(editor: any) {
   const fileRepository = editor.plugins.get('FileRepository');
@@ -34,9 +35,10 @@ interface EditSubTaskProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  readOnlyAssignment?: boolean; // Make assignment field read-only
 }
 
-export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, isOpen, onClose, onSuccess }) => {
+export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, isOpen, onClose, onSuccess, readOnlyAssignment = false }) => {
   const { updateSubTask, isLoading: updateLoading, error: updateError } = useUpdateSubTask();
   const { assignSubTask, unassignSubTask } = useSubTaskAssignment();
   const { calculateAndUpdateTaskProgress } = useTaskProgressCalculation();
@@ -48,18 +50,30 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
     fields: ['name', 'allocated_to'],
     filters: [['reference_type', '=', 'SubTask'], ['reference_name', '=', subtask?.name || '']],
   });
+
+  // Get current assignment
+  const currentAssignment = existingToDos?.[0]?.allocated_to || '';
+
+  // Fetch user info for read-only display
+  const { data: assignedUserData } = useFrappeGetDocList('User', {
+    fields: ['name', 'full_name', 'email'],
+    filters: [['name', '=', currentAssignment || '__no_user__']], // Use placeholder if no assignment
+    limit: 1
+  });
+  const assignedUserInfo = assignedUserData?.[0];
   
-  // const { data: projectData } = useFrappeGetDocList("Project", {
-  //     fields: ["project_name"],
-  //     filters: [["name", "=", projectName]],
-  //   });
-  
-  //   const { data: taskData } = useFrappeGetDocList("Task", {
-  //     fields: ["name", "subject"],
-  //     filters: [["name", "=", subtask?.task || ""]],
-  //     limit: 1,
-  //   });
-  //   const currentTaskPhase = taskData?.[0]?.project_phase || '';
+  const { data: projectData } = useFrappeGetDocList("Project", {
+      fields: ["project_name"],
+      filters: [["name", "=", projectName]],
+      limit:1,
+    });
+  const projectSubject = projectData?.[0]?.project_name || '';
+
+    const { data: taskData } = useFrappeGetDocList("Task", {
+      fields: ["name", "subject"],
+      filters: [["name", "=", subtask?.task || ""]],
+      limit:1,
+    });
   
   const [formData, setFormData] = useState({
     subject: '',
@@ -74,9 +88,6 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Get current assignment
-  const currentAssignment = existingToDos?.[0]?.allocated_to || '';
 
   // Update form data when subtask changes
   useEffect(() => {
@@ -145,28 +156,32 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
       // Update subtask
       await updateSubTask(subtask.name, subTaskData);
       
-      // Handle assignment changes
-      const previousAssignment = currentAssignment;
-      const newAssignment = assign_to;
-      
-      if (previousAssignment && previousAssignment !== newAssignment) {
-        // Remove old assignment
-        const oldToDo = existingToDos?.find(todo => todo.allocated_to === previousAssignment);
-        if (oldToDo) {
-          await unassignSubTask(oldToDo.name);
+      // Handle assignment changes only if not read-only
+      if (!readOnlyAssignment) {
+        const previousAssignment = currentAssignment;
+        const newAssignment = assign_to;
+        
+        if (previousAssignment && previousAssignment !== newAssignment) {
+          // Remove old assignment
+          const oldToDo = existingToDos?.find(todo => todo.allocated_to === previousAssignment);
+          if (oldToDo) {
+            await unassignSubTask(oldToDo.name);
+          }
+        }
+        
+        if (newAssignment && newAssignment !== previousAssignment) {
+          // Create new assignment
+          await assignSubTask(subtask.name, newAssignment);
         }
       }
       
-      if (newAssignment && newAssignment !== previousAssignment) {
-        // Create new assignment
-        await assignSubTask(subtask.name, newAssignment);
-      }
       // Update parent task progress if subtask status changed
       if (subtask.task && subTaskData.status !== subtask.status) {
         await calculateAndUpdateTaskProgress(subtask.task);
       }
       
       // Refresh assignment data after changes
+      mutateExistingToDos();
       mutateExistingToDos();
       
       // Show success message
@@ -227,9 +242,15 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
         <DialogHeader>
           <DialogTitle>Edit SubTask</DialogTitle>
           <DialogDescription>
-            {/* Project: <strong>{projectName }</strong>
-            Phase: <strong>{currentTaskPhase}</strong>
-            Task: <strong>{taskData?.[0]?.subject || subtask?.task}</strong> */}
+            Project:{" "}
+            <Link
+              to={`/projects/${projectName}`}
+              className="font-semibold text-blue-600 hover:underline cursor-pointer"
+            >
+              {projectSubject || projectName}
+            </Link>
+            <br/>
+            Task: <strong>{taskData?.[0]?.subject || subtask?.task}</strong>
           </DialogDescription>
         </DialogHeader>
         
@@ -344,22 +365,35 @@ export const EditSubTask: React.FC<EditSubTaskProps> = ({ subtask, projectName, 
           {/* Assignment */}
           <div className="space-y-2">
             <Label htmlFor="assign_to">Assign To</Label>
-            <select
-              id="assign_to"
-              value={formData.assign_to}
-              onChange={(e) => handleInputChange('assign_to', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              disabled={usersLoading || isSubmitting}
-            >
-              <option value="">Select user...</option>
-              {projectUsers?.map((projectUser) => (
-                <option key={projectUser.user || projectUser.name} value={projectUser.user || projectUser.name}>
-                    {projectUser.full_name || projectUser.name} 
-                    {projectUser.email && ` (${projectUser.email})`}
-                  </option>
-              ))}
-            </select>
-            {usersLoading && <span className="text-sm text-gray-500">Loading users...</span>}
+            {readOnlyAssignment ? (
+              // Read-only display - show assigned user's name
+              <div className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-gray-700">
+                {assignedUserInfo 
+                  ? `${assignedUserInfo.full_name || assignedUserInfo.name}${assignedUserInfo.email ? ` (${assignedUserInfo.email})` : ''}`
+                  : currentAssignment || 'Chưa có người được giao'
+                }
+              </div>
+            ) : (
+              // Editable dropdown
+              <>
+                <select
+                  id="assign_to"
+                  value={formData.assign_to}
+                  onChange={(e) => handleInputChange('assign_to', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  disabled={usersLoading || isSubmitting}
+                >
+                  <option value="">Select user...</option>
+                  {projectUsers?.map((projectUser) => (
+                    <option key={projectUser.user || projectUser.name} value={projectUser.user || projectUser.name}>
+                        {projectUser.full_name || projectUser.name} 
+                        {projectUser.email && ` (${projectUser.email})`}
+                      </option>
+                  ))}
+                </select>
+                {usersLoading && <span className="text-sm text-gray-500">Loading users...</span>}
+              </>
+            )}
           </div>
 
           {/* Error Display */}

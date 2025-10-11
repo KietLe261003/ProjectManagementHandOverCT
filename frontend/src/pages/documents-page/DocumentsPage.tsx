@@ -1049,7 +1049,15 @@ export const DocumentsPage: React.FC = () => {
                                   const tasks = getPhaseTasks(phase);
                                   const tasksWithFiles = tasks.filter((task: any) => {
                                     const taskFiles = getTaskFilesForUser(task);
-                                    return taskFiles.length > 0;
+                                    // Check if task has files OR if any subtask has files
+                                    if (taskFiles.length > 0) return true;
+                                    
+                                    const taskSubTasks = getTaskSubTasks(task);
+                                    const hasSubTaskFiles = taskSubTasks.some((subTask) => {
+                                      const subTaskFiles = getSubTaskFilesForUser(subTask);
+                                      return subTaskFiles.length > 0;
+                                    });
+                                    return hasSubTaskFiles;
                                   });
                                   
                                   // Don't render the section if no tasks with files
@@ -1075,9 +1083,6 @@ export const DocumentsPage: React.FC = () => {
                                                 >
                                                   <div className="flex-1">
                                                     <h5 className="font-medium text-gray-900">{task.subject || task.name}</h5>
-                                                    {task.description && (
-                                                      <p className="text-sm text-gray-600 mt-1 line-clamp-2">{task.description}</p>
-                                                    )}
                                                   </div>
                                                   <div className="flex items-center gap-2 ml-4">
                                                     {(() => {
@@ -1143,10 +1148,6 @@ export const DocumentsPage: React.FC = () => {
                                                                   >
                                                                     <div className="flex-1">
                                                                       <h6 className="font-medium text-gray-900 text-sm">{subTask.subject || subTask.name}</h6>
-                                                                      {subTask.description && (
-                                                                        <p className="text-xs text-gray-600 mt-1 line-clamp-2">{subTask.description}</p>
-                                                                      )}
-        
                                                                     </div>
                                                                     <div className="flex items-center gap-2 ml-4">
                                                                       {subTaskFiles.length > 0 ? (
@@ -1210,7 +1211,15 @@ export const DocumentsPage: React.FC = () => {
                                   const tasks = getPhaseTasks(phase);
                                   const tasksWithFiles = tasks.filter((task: any) => {
                                     const taskFiles = getTaskFilesForUser(task);
-                                    return taskFiles.length > 0;
+                                    // Check if task has files OR if any subtask has files
+                                    if (taskFiles.length > 0) return true;
+                                    
+                                    const taskSubTasks = getTaskSubTasks(task);
+                                    const hasSubTaskFiles = taskSubTasks.some((subTask) => {
+                                      const subTaskFiles = getSubTaskFilesForUser(subTask);
+                                      return subTaskFiles.length > 0;
+                                    });
+                                    return hasSubTaskFiles;
                                   });
                                   
                                   // Don't render the section if no tasks with files
@@ -1236,9 +1245,7 @@ export const DocumentsPage: React.FC = () => {
                                                 >
                                                   <div className="flex-1">
                                                     <h5 className="font-medium text-gray-900">{task.subject || task.name}</h5>
-                                                    {task.description && (
-                                                      <p className="text-sm text-gray-600 mt-1 line-clamp-2">{task.description}</p>
-                                                    )}
+                                                    
                                                   </div>
                                                   <div className="flex items-center gap-2 ml-4">
                                                     {(() => {
@@ -1304,9 +1311,7 @@ export const DocumentsPage: React.FC = () => {
                                                                   >
                                                                     <div className="flex-1">
                                                                       <h6 className="font-medium text-gray-900 text-sm">{subTask.subject || subTask.name}</h6>
-                                                                      {subTask.description && (
-                                                                        <p className="text-xs text-gray-600 mt-1 line-clamp-2">{subTask.description}</p>
-                                                                      )}
+                                                                      
                                                                     </div>
                                                                     <div className="flex items-center gap-2 ml-4">
                                                                       {subTaskFiles.length > 0 ? (

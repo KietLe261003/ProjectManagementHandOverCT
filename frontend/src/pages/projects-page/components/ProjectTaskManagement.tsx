@@ -249,14 +249,14 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
       {/* Phase Tree */}
       <div className="bg-white border border-gray-200 rounded-lg">
         {/* Header Row */}
-        <div className="bg-gray-50 px-6 py-3 border-b border-gray-200 grid grid-cols-12 gap-4 text-sm font-medium text-gray-700">
-          <div className="col-span-3">Phase / Task</div>
+        <div className="bg-gray-50 px-6 py-3 border-b border-gray-200 grid grid-cols-12 gap-3 text-sm font-medium text-gray-700">
+          <div className="col-span-5">Phase / Task</div>
           <div className="col-span-1 text-center">Status</div>
           <div className="col-span-1 text-center">Priority</div>
           <div className="col-span-1 text-center">Progress</div>
           <div className="col-span-2 text-center">Assignee</div>
-          <div className="col-span-2 text-center">Start Date</div>
-          <div className="col-span-2 text-center">End Date</div>
+          <div className="col-span-1 text-center">Start Date</div>
+          <div className="col-span-1 text-center">End Date</div>
         </div>
 
         <div className="divide-y divide-gray-100">
@@ -272,9 +272,9 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                   onClick={() => togglePhase(phase.name)}
                   onDoubleClick={() => onViewPhaseDetails && onViewPhaseDetails(phase)}
                 >
-                  <div className="grid grid-cols-12 gap-4 py-3 px-6 border-b border-gray-100 items-center">
+                  <div className="grid grid-cols-12 gap-3 py-3 px-6 border-b border-gray-100 items-center">
                     {/* Phase Name Column */}
-                    <div className="col-span-3 flex items-center">
+                    <div className="col-span-5 flex items-center">
                       {phaseTaskList.length > 0 && (
                         <button
                           className="mr-2 p-1 hover:bg-gray-100 rounded transition-colors flex-shrink-0"
@@ -342,12 +342,12 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                     </div>
                     
                     {/* Start Date Column */}
-                    <div className="col-span-2 text-center text-sm text-gray-600">
+                    <div className="col-span-1 text-center text-sm text-gray-600">
                       {phase.start_date || '-'}
                     </div>
                     
                     {/* End Date Column */}
-                    <div className="col-span-2 text-center text-sm text-gray-600">
+                    <div className="col-span-1 text-center text-sm text-gray-600">
                       {phase.end_date || '-'}
                     </div>
                   </div>
@@ -374,11 +374,11 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                         <div key={`phase-task-${index}`}>
                           {/* Phase Task Row */}
                           <div 
-                            className="grid grid-cols-12 gap-4 py-3 px-12 border-b border-green-100 items-center hover:bg-green-100 cursor-pointer group transition-colors"
+                            className="grid grid-cols-12 gap-3 py-3 px-12 border-b border-green-100 items-center hover:bg-green-100 cursor-pointer group transition-colors"
                             onClick={() => hasSubtasks && toggleTask(phaseTask.task)}
                             onDoubleClick={() => onViewTaskDetails && onViewTaskDetails(displayTask)}
                           >
-                            <div className="col-span-3 flex items-center text-green-900 group-hover:text-green-700 transition-colors">
+                            <div className="col-span-5 flex items-center text-green-900 group-hover:text-green-700 transition-colors">
                               {hasSubtasks && (
                                 <button
                                   className="mr-2 p-1 hover:bg-gray-100 rounded transition-colors flex-shrink-0"
@@ -434,10 +434,10 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                             <div className="col-span-2 text-center text-sm text-gray-600">
                               {getTaskAssignee(phaseTask.task) || '-'}
                             </div>
-                            <div className="col-span-2 text-center text-sm text-gray-600">
+                            <div className="col-span-1 text-center text-sm text-gray-600">
                               {displayTask.exp_start_date || phaseTask.start_date || '-'}
                             </div>
-                            <div className="col-span-2 text-center text-sm text-gray-600">
+                            <div className="col-span-1 text-center text-sm text-gray-600">
                               {displayTask.exp_end_date || phaseTask.end_date || '-'}
                             </div>
                           </div>
@@ -448,7 +448,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                               {taskSubtasks.map((subtask: any, subIndex: number) => (
                                 <div 
                                   key={`subtask-${subIndex}`}
-                                  className="grid grid-cols-12 gap-4 py-2 px-16 border-b border-yellow-100 items-center hover:bg-yellow-100 cursor-pointer group transition-colors"
+                                  className="grid grid-cols-12 gap-3 py-2 px-16 border-b border-yellow-100 items-center hover:bg-yellow-100 cursor-pointer group transition-colors"
                                   onDoubleClick={() => {
                                     if (onViewSubTaskDetails) {
                                       onViewSubTaskDetails(subtask);
@@ -456,7 +456,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                                   }}
                                 >
                                   <div 
-                                    className="col-span-3 text-gray-700 text-sm truncate pl-9 group-hover:text-gray-900 font-medium transition-colors"
+                                    className="col-span-5 text-gray-700 text-sm truncate pl-9 group-hover:text-gray-900 font-medium transition-colors"
                                     title={subtask.subject}
                                   >
                                     {subtask.subject}
@@ -489,10 +489,10 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                                   <div className="col-span-2 text-center text-sm text-gray-600">
                                     {getSubtaskAssignee(subtask.name) || '-'}
                                   </div>
-                                  <div className="col-span-2 text-center text-sm text-gray-600">
+                                  <div className="col-span-1 text-center text-sm text-gray-600">
                                     {subtask.start_date || '-'}
                                   </div>
-                                  <div className="col-span-2 text-center text-sm text-gray-600">
+                                  <div className="col-span-1 text-center text-sm text-gray-600">
                                     {subtask.end_date || '-'}
                                   </div>
                                 </div>

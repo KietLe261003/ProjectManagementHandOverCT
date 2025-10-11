@@ -13,6 +13,7 @@ interface AdminTasksViewProps {
   setSelectedMember: (id: string | null) => void;
   formatDate: (dateString: string) => { formatted: string; isOverdue: boolean; display: string };
   handleTaskClick: (task: any) => void;
+  onTaskUpdated?: () => void; // Callback to refresh data after task update
 }
 
 const AdminTasksView: React.FC<AdminTasksViewProps> = ({
@@ -22,15 +23,16 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
   setSelectedMember,
   formatDate,
   handleTaskClick,
+  onTaskUpdated,
 }) => {
   // For admin, we'll use the first team or create a comprehensive view
   // Admin should see all data, so we use team data with empty string to get all
-  const { allTransformedTasks, isLoading } = useTeamData({
+  const { allTransformedTasks, isLoading, mutate: mutateTeamData } = useTeamData({
     team: '' // Empty team to get all users data
   });
 
   // First, get list of all team names
-  const { data: teamsList } = useFrappeGetDocList<Team>('Team', {
+  const { data: teamsList, mutate: mutateTeamsList } = useFrappeGetDocList<Team>('Team', {
     fields: ['name'],
     limit: 0
   });
@@ -39,10 +41,28 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
   const teamNames = teamsList?.map(t => t.name).filter(Boolean) || [];
   
   // Fetch all projects to get team information
-  const { data: projectsList } = useFrappeGetDocList<Project>('Project', {
+  const { data: projectsList, mutate: mutateProjectsList } = useFrappeGetDocList<Project>('Project', {
     fields: ['name', 'project_name', 'team'],
     limit: 0
   });
+
+  // Create a mapping of project ID to project name
+  const projectNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    if (projectsList) {
+      projectsList.forEach(project => {
+        if (project.name) {
+          map[project.name] = project.project_name || project.name;
+        }
+      });
+    }
+    return map;
+  }, [projectsList]);
+
+  // Helper function to get project name from project ID
+  const getProjectName = (projectId: string) => {
+    return projectNameMap[projectId] || projectId;
+  };
 
   // Get unique teams from projects
   const projectTeams = useMemo(() => {
@@ -54,28 +74,44 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
     return teams;
   }, [projectsList]);
   
-  // Create up to 20 hooks (should be enough for most cases)
+  // Create up to 35 hooks (should be enough for most cases)
   // Only enable the hook if we have a valid team name at that index
-  const team1Data = useFrappeGetDoc<Team>('Team', teamNames[0], teamNames[0] ? undefined : { disabled: true });
-  const team2Data = useFrappeGetDoc<Team>('Team', teamNames[1], teamNames[1] ? undefined : { disabled: true });
-  const team3Data = useFrappeGetDoc<Team>('Team', teamNames[2], teamNames[2] ? undefined : { disabled: true });
-  const team4Data = useFrappeGetDoc<Team>('Team', teamNames[3], teamNames[3] ? undefined : { disabled: true });
-  const team5Data = useFrappeGetDoc<Team>('Team', teamNames[4], teamNames[4] ? undefined : { disabled: true });
-  const team6Data = useFrappeGetDoc<Team>('Team', teamNames[5], teamNames[5] ? undefined : { disabled: true });
-  const team7Data = useFrappeGetDoc<Team>('Team', teamNames[6], teamNames[6] ? undefined : { disabled: true });
-  const team8Data = useFrappeGetDoc<Team>('Team', teamNames[7], teamNames[7] ? undefined : { disabled: true });
-  const team9Data = useFrappeGetDoc<Team>('Team', teamNames[8], teamNames[8] ? undefined : { disabled: true });
-  const team10Data = useFrappeGetDoc<Team>('Team', teamNames[9], teamNames[9] ? undefined : { disabled: true });
-  const team11Data = useFrappeGetDoc<Team>('Team', teamNames[10], teamNames[10] ? undefined : { disabled: true });
-  const team12Data = useFrappeGetDoc<Team>('Team', teamNames[11], teamNames[11] ? undefined : { disabled: true });
-  const team13Data = useFrappeGetDoc<Team>('Team', teamNames[12], teamNames[12] ? undefined : { disabled: true });
-  const team14Data = useFrappeGetDoc<Team>('Team', teamNames[13], teamNames[13] ? undefined : { disabled: true });
-  const team15Data = useFrappeGetDoc<Team>('Team', teamNames[14], teamNames[14] ? undefined : { disabled: true });
-  const team16Data = useFrappeGetDoc<Team>('Team', teamNames[15], teamNames[15] ? undefined : { disabled: true });
-  const team17Data = useFrappeGetDoc<Team>('Team', teamNames[16], teamNames[16] ? undefined : { disabled: true });
-  const team18Data = useFrappeGetDoc<Team>('Team', teamNames[17], teamNames[17] ? undefined : { disabled: true });
-  const team19Data = useFrappeGetDoc<Team>('Team', teamNames[18], teamNames[18] ? undefined : { disabled: true });
-  const team20Data = useFrappeGetDoc<Team>('Team', teamNames[19], teamNames[19] ? undefined : { disabled: true });
+  // Use empty string as fallback to prevent undefined being passed to the hook
+  const team1Data = useFrappeGetDoc<Team>('Team', teamNames[0] || '', teamNames[0] ? undefined : { disabled: true });
+  const team2Data = useFrappeGetDoc<Team>('Team', teamNames[1] || '', teamNames[1] ? undefined : { disabled: true });
+  const team3Data = useFrappeGetDoc<Team>('Team', teamNames[2] || '', teamNames[2] ? undefined : { disabled: true });
+  const team4Data = useFrappeGetDoc<Team>('Team', teamNames[3] || '', teamNames[3] ? undefined : { disabled: true });
+  const team5Data = useFrappeGetDoc<Team>('Team', teamNames[4] || '', teamNames[4] ? undefined : { disabled: true });
+  const team6Data = useFrappeGetDoc<Team>('Team', teamNames[5] || '', teamNames[5] ? undefined : { disabled: true });
+  const team7Data = useFrappeGetDoc<Team>('Team', teamNames[6] || '', teamNames[6] ? undefined : { disabled: true });
+  const team8Data = useFrappeGetDoc<Team>('Team', teamNames[7] || '', teamNames[7] ? undefined : { disabled: true });
+  const team9Data = useFrappeGetDoc<Team>('Team', teamNames[8] || '', teamNames[8] ? undefined : { disabled: true });
+  const team10Data = useFrappeGetDoc<Team>('Team', teamNames[9] || '', teamNames[9] ? undefined : { disabled: true });
+  const team11Data = useFrappeGetDoc<Team>('Team', teamNames[10] || '', teamNames[10] ? undefined : { disabled: true });
+  const team12Data = useFrappeGetDoc<Team>('Team', teamNames[11] || '', teamNames[11] ? undefined : { disabled: true });
+  const team13Data = useFrappeGetDoc<Team>('Team', teamNames[12] || '', teamNames[12] ? undefined : { disabled: true });
+  const team14Data = useFrappeGetDoc<Team>('Team', teamNames[13] || '', teamNames[13] ? undefined : { disabled: true });
+  const team15Data = useFrappeGetDoc<Team>('Team', teamNames[14] || '', teamNames[14] ? undefined : { disabled: true });
+  const team16Data = useFrappeGetDoc<Team>('Team', teamNames[15] || '', teamNames[15] ? undefined : { disabled: true });
+  const team17Data = useFrappeGetDoc<Team>('Team', teamNames[16] || '', teamNames[16] ? undefined : { disabled: true });
+  const team18Data = useFrappeGetDoc<Team>('Team', teamNames[17] || '', teamNames[17] ? undefined : { disabled: true });
+  const team19Data = useFrappeGetDoc<Team>('Team', teamNames[18] || '', teamNames[18] ? undefined : { disabled: true });
+  const team20Data = useFrappeGetDoc<Team>('Team', teamNames[19] || '', teamNames[19] ? undefined : { disabled: true });
+  const team21Data = useFrappeGetDoc<Team>('Team', teamNames[20] || '', teamNames[20] ? undefined : { disabled: true });
+  const team22Data = useFrappeGetDoc<Team>('Team', teamNames[21] || '', teamNames[21] ? undefined : { disabled: true });
+  const team23Data = useFrappeGetDoc<Team>('Team', teamNames[22] || '', teamNames[22] ? undefined : { disabled: true });
+  const team24Data = useFrappeGetDoc<Team>('Team', teamNames[23] || '', teamNames[23] ? undefined : { disabled: true });
+  const team25Data = useFrappeGetDoc<Team>('Team', teamNames[24] || '', teamNames[24] ? undefined : { disabled: true });
+  const team26Data = useFrappeGetDoc<Team>('Team', teamNames[25] || '', teamNames[25] ? undefined : { disabled: true });
+  const team27Data = useFrappeGetDoc<Team>('Team', teamNames[26] || '', teamNames[26] ? undefined : { disabled: true });
+  const team28Data = useFrappeGetDoc<Team>('Team', teamNames[27] || '', teamNames[27] ? undefined : { disabled: true });
+  const team29Data = useFrappeGetDoc<Team>('Team', teamNames[28] || '', teamNames[28] ? undefined : { disabled: true });
+  const team30Data = useFrappeGetDoc<Team>('Team', teamNames[29] || '', teamNames[29] ? undefined : { disabled: true });
+  const team31Data = useFrappeGetDoc<Team>('Team', teamNames[30] || '', teamNames[30] ? undefined : { disabled: true });
+  const team32Data = useFrappeGetDoc<Team>('Team', teamNames[31] || '', teamNames[31] ? undefined : { disabled: true });
+  const team33Data = useFrappeGetDoc<Team>('Team', teamNames[32] || '', teamNames[32] ? undefined : { disabled: true });
+  const team34Data = useFrappeGetDoc<Team>('Team', teamNames[33] || '', teamNames[33] ? undefined : { disabled: true });
+  const team35Data = useFrappeGetDoc<Team>('Team', teamNames[34] || '', teamNames[34] ? undefined : { disabled: true });
 
   // Combine all team details we have
   const allTeams = useMemo(() => {
@@ -100,13 +136,31 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
     if (team18Data.data) teams.push(team18Data.data);
     if (team19Data.data) teams.push(team19Data.data);
     if (team20Data.data) teams.push(team20Data.data);
+    if (team21Data.data) teams.push(team21Data.data);
+    if (team22Data.data) teams.push(team22Data.data);
+    if (team23Data.data) teams.push(team23Data.data);
+    if (team24Data.data) teams.push(team24Data.data);
+    if (team25Data.data) teams.push(team25Data.data);
+    if (team26Data.data) teams.push(team26Data.data);
+    if (team27Data.data) teams.push(team27Data.data);
+    if (team28Data.data) teams.push(team28Data.data);
+    if (team29Data.data) teams.push(team29Data.data);
+    if (team30Data.data) teams.push(team30Data.data);
+    if (team31Data.data) teams.push(team31Data.data);
+    if (team32Data.data) teams.push(team32Data.data);
+    if (team33Data.data) teams.push(team33Data.data);
+    if (team34Data.data) teams.push(team34Data.data);
+    if (team35Data.data) teams.push(team35Data.data);
     
     return teams;
   }, [
     team1Data.data, team2Data.data, team3Data.data, team4Data.data, team5Data.data,
     team6Data.data, team7Data.data, team8Data.data, team9Data.data, team10Data.data,
     team11Data.data, team12Data.data, team13Data.data, team14Data.data, team15Data.data,
-    team16Data.data, team17Data.data, team18Data.data, team19Data.data, team20Data.data
+    team16Data.data, team17Data.data, team18Data.data, team19Data.data, team20Data.data,
+    team21Data.data, team22Data.data, team23Data.data, team24Data.data, team25Data.data,
+    team26Data.data, team27Data.data, team28Data.data, team29Data.data, team30Data.data,
+    team31Data.data, team32Data.data, team33Data.data, team34Data.data, team35Data.data
   ]);
 
   // Group users by team
@@ -114,42 +168,57 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
     const groups: { [teamName: string]: any[] } = {};
     const unassignedUsers: any[] = [];
 
-    // Initialize groups with teams
-    allTeams?.forEach(team => {
-      groups[team.team || team.name] = [];
-      
-      // Add team lead
-      if (team.teamlead) {
-        const existingUser = teamMembersData.find(user => user.id === team.teamlead);
-        if (existingUser && !groups[team.team || team.name].find(u => u.id === existingUser.id)) {
-          groups[team.team || team.name].push({
-            ...existingUser,
-            role: 'Leader'
-          });
+    // Initialize groups with teams - add safe check
+    if (allTeams && Array.isArray(allTeams)) {
+      allTeams.forEach(team => {
+        if (!team) return; // Skip if team is null/undefined
+        
+        const teamKey = team.team || team.name;
+        if (!teamKey) return; // Skip if no valid team identifier
+        
+        groups[teamKey] = [];
+        
+        // Add team lead
+        if (team.teamlead) {
+          const existingUser = teamMembersData.find(user => user.id === team.teamlead);
+          if (existingUser && !groups[teamKey].find(u => u.id === existingUser.id)) {
+            groups[teamKey].push({
+              ...existingUser,
+              role: 'Leader'
+            });
+          }
         }
-      }
 
-      // Add team members
-      team.team_member?.forEach((member: any) => {
-        const existingUser = teamMembersData.find(user => user.id === member.user);
-        if (existingUser && !groups[team.team || team.name].find(u => u.id === existingUser.id)) {
-          groups[team.team || team.name].push({
-            ...existingUser,
-            role: member.role || 'Member' // Use role from team_member or default to Member
+        // Add team members
+        if (team.team_member && Array.isArray(team.team_member)) {
+          team.team_member.forEach((member: any) => {
+            if (!member || !member.user) return; // Skip invalid members
+            
+            const existingUser = teamMembersData.find(user => user.id === member.user);
+            if (existingUser && !groups[teamKey].find(u => u.id === existingUser.id)) {
+              groups[teamKey].push({
+                ...existingUser,
+                role: member.role || 'Member' // Use role from team_member or default to Member
+              });
+            }
           });
         }
       });
-    });
+    }
 
     // Add users not in any team to unassigned
-    teamMembersData.forEach(user => {
-      const isInAnyTeam = Object.values(groups).some(teamUsers => 
-        teamUsers.find((u: any) => u.id === user.id)
-      );
-      if (!isInAnyTeam) {
-        unassignedUsers.push(user);
-      }
-    });
+    if (teamMembersData && Array.isArray(teamMembersData)) {
+      teamMembersData.forEach(user => {
+        if (!user) return; // Skip invalid users
+        
+        const isInAnyTeam = Object.values(groups).some(teamUsers => 
+          teamUsers.find((u: any) => u && u.id === user.id)
+        );
+        if (!isInAnyTeam) {
+          unassignedUsers.push(user);
+        }
+      });
+    }
 
     if (unassignedUsers.length > 0) {
       groups['Không thuộc team nào'] = unassignedUsers;
@@ -162,11 +231,13 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
   const userTaskCounts = useMemo(() => {
     const counts: { [userId: string]: number } = {};
     
-    allTransformedTasks.forEach(task => {
-      if (task.status?.toLowerCase() !== 'completed') {
-        counts[task.assignee] = (counts[task.assignee] || 0) + 1;
-      }
-    });
+    if (allTransformedTasks && Array.isArray(allTransformedTasks)) {
+      allTransformedTasks.forEach(task => {
+        if (task && task.assignee && task.status?.toLowerCase() !== 'completed') {
+          counts[task.assignee] = (counts[task.assignee] || 0) + 1;
+        }
+      });
+    }
     
     return counts;
   }, [allTransformedTasks]);
@@ -175,13 +246,17 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
   const teamTaskCounts = useMemo(() => {
     const counts: { [teamName: string]: number } = {};
     
-    Object.entries(groupedUsers).forEach(([teamName, users]) => {
-      const teamUserIds = users.map((user: any) => user.id);
-      const teamTaskCount = allTransformedTasks.filter(task => 
-        teamUserIds.includes(task.assignee) && task.status?.toLowerCase() !== 'completed'
-      ).length;
-      counts[teamName] = teamTaskCount;
-    });
+    if (groupedUsers && allTransformedTasks && Array.isArray(allTransformedTasks)) {
+      Object.entries(groupedUsers).forEach(([teamName, users]) => {
+        if (!users || !Array.isArray(users)) return;
+        
+        const teamUserIds = users.map((user: any) => user?.id).filter(Boolean);
+        const teamTaskCount = allTransformedTasks.filter(task => 
+          task && task.assignee && teamUserIds.includes(task.assignee) && task.status?.toLowerCase() !== 'completed'
+        ).length;
+        counts[teamName] = teamTaskCount;
+      });
+    }
     
     return counts;
   }, [groupedUsers, allTransformedTasks]);
@@ -234,16 +309,22 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
   const filteredGroupedUsers = useMemo(() => {
     const filtered: { [teamName: string]: any[] } = {};
     
-    Object.entries(groupedUsers).forEach(([teamName, users]) => {
-      const filteredUsers = users.filter(user =>
-        user.name.toLowerCase().includes(userSearchTerm.toLowerCase()) ||
-        user.id.toLowerCase().includes(userSearchTerm.toLowerCase())
-      );
-      
-      if (filteredUsers.length > 0) {
-        filtered[teamName] = filteredUsers;
-      }
-    });
+    if (groupedUsers && typeof groupedUsers === 'object') {
+      Object.entries(groupedUsers).forEach(([teamName, users]) => {
+        if (!users || !Array.isArray(users)) return;
+        
+        const filteredUsers = users.filter(user => {
+          if (!user || !user.name || !user.id) return false;
+          
+          return user.name.toLowerCase().includes(userSearchTerm.toLowerCase()) ||
+            user.id.toLowerCase().includes(userSearchTerm.toLowerCase());
+        });
+        
+        if (filteredUsers.length > 0) {
+          filtered[teamName] = filteredUsers;
+        }
+      });
+    }
     
     return filtered;
   }, [groupedUsers, userSearchTerm]);
@@ -306,6 +387,9 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
     const completed = tasksToAnalyze.filter(task => 
       task.status?.toLowerCase() === 'completed'
     ).length;
+    const open = tasksToAnalyze.filter(task => 
+      task.status?.toLowerCase() === 'open'
+    ).length;
     const overdue = tasksToAnalyze.filter(task => {
       if (task.status?.toLowerCase() === 'completed') return false;
       const today = new Date();
@@ -313,7 +397,7 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
       return dueDate < today;
     }).length;
 
-    return { total, working, completed, overdue };
+    return { total, open, working, completed, overdue };
   }, [selectedMember, selectedMemberTasks, selectedTeam, selectedTeamTasks, selectedProjectTeam, selectedProjectTeamTasks, allTransformedTasks]);
 
   // Filter and paginate tasks
@@ -395,6 +479,37 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
     return [...new Set(selectedMemberTasks.map((task: any) => task.type || task.referenceType).filter(Boolean))];
   }, [selectedMemberTasks]);
 
+  // Function to refresh all data
+  const refreshAllData = React.useCallback(async () => {
+    await Promise.all([
+      mutateTeamsList(),
+      mutateProjectsList(),
+      mutateTeamData ? mutateTeamData() : Promise.resolve()
+    ]);
+  }, [mutateTeamsList, mutateProjectsList, mutateTeamData]);
+
+  // Expose refresh function via window object for external access (optional)
+  React.useEffect(() => {
+    (window as any).refreshAdminTasksData = refreshAllData;
+    return () => {
+      delete (window as any).refreshAdminTasksData;
+    };
+  }, [refreshAllData]);
+
+  // Call onTaskUpdated callback when provided (triggered from parent)
+  React.useEffect(() => {
+    if (onTaskUpdated) {
+      // This will be called from parent component when task is updated
+      const handleUpdate = async () => {
+        await refreshAllData();
+      };
+      (window as any).triggerAdminTasksRefresh = handleUpdate;
+      return () => {
+        delete (window as any).triggerAdminTasksRefresh;
+      };
+    }
+  }, [onTaskUpdated, refreshAllData]);
+
   if (teamDataError) {
     return (
       <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700">
@@ -455,10 +570,14 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
             )}
           </div>
         </div>
-        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
           <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
             <p className="text-sm font-medium text-slate-500">Tổng công việc</p>
             <p className="text-3xl font-bold text-slate-900 mt-1">{statistics.total}</p>
+          </div>
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <p className="text-sm font-medium text-slate-500">Đang mở</p>
+            <p className="text-3xl font-bold text-blue-500 mt-1">{statistics.open}</p>
           </div>
           <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
             <p className="text-sm font-medium text-slate-500">Đang thực hiện</p>
@@ -570,7 +689,7 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                               {teamTaskCounts[teamName]}
                             </div>
                           )}
-                          
+                                                    
                           {/* Statistics Icon */}
                           <button
                             onClick={(e) => {
@@ -794,10 +913,8 @@ const AdminTasksView: React.FC<AdminTasksViewProps> = ({
                                     </div>
                                   </td>
                                   <td className="px-4 py-3">
-                                    <span className="text-sm text-slate-600 truncate block max-w-[100px]">
-                                      {task.project ||
-                                        task.project_name ||
-                                        "N/A"}
+                                    <span className="text-sm text-slate-600 truncate block max-w-[100px]" title={task.project}>
+                                      {getProjectName(task.project) || "N/A"}
                                     </span>
                                   </td>
                                   <td className="px-4 py-3">
