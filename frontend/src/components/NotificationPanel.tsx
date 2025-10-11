@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, Calendar, Check, ExternalLink, X } from 'lucide-react';
+import { Bell, Calendar, Check, X } from 'lucide-react';
 import { useNotifications, useMarkNotificationRead } from '@/services/notificationService';
 import { useEvents } from '@/services/eventService';
 import { formatDistanceToNow } from 'date-fns';
@@ -196,21 +196,6 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({ onClose })
                           <span className="text-xs text-gray-400">
                             {getTimeAgo(notification.creation)}
                           </span>
-                          {notification.document_type && notification.document_name && (
-                            <>
-                              <span className="text-xs text-gray-300">•</span>
-                              <a
-                                href={`/app/${notification.document_type.toLowerCase().replace(/\s+/g, '-')}/${notification.document_name}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-1"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {notification.document_type}
-                                <ExternalLink className="h-3 w-3" />
-                              </a>
-                            </>
-                          )}
                         </div>
                       </div>
                     </div>
