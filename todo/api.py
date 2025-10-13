@@ -184,6 +184,94 @@ def remove_project_member(project_name, user):
         frappe.log_error(frappe.get_traceback(), "Remove Project Member Error")
         frappe.throw(str(e))
 
+@frappe.whitelist()
+def get_user_notifications():
+    """Get notifications for current user"""
+    try:
+        user = frappe.session.user
+        
+        # Get notifications from Notification Log
+        notifications = frappe.get_all(
+            'Notification Log',
+            fields=['name', 'subject', 'email_content', 'document_type', 'document_name', 'from_user', 'creation', 'read', 'type'],
+            filters={
+                'for_user': user
+            },
+            order_by='creation desc',
+            limit=50
+        )
+        
+        frappe.logger().info(f"Fetched {len(notifications)} notifications for user {user}")
+        return notifications
+        
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get User Notifications Error")
+        frappe.logger().error(f"Error fetching notifications: {str(e)}")
+        return []
+
+@frappe.whitelist()
+def get_user_events():
+    """Get events for current user based on their role and participation"""
+    try:
+        user = frappe.session.user
+        user_roles = frappe.get_roles(user)
+        
+        # Admin and Projects Manager can see all events
+        if user == "Administrator" or "Administrator" in user_roles or "Projects Manager" in user_roles:
+            events = frappe.get_all(
+                'Event',
+                fields=['*'],
+                order_by='starts_on desc'
+            )
+            frappe.logger().info(f"Admin/Projects Manager {user} fetched {len(events)} events (all)")
+            return events
+        
+        # For regular users, get events where they are participants or owner
+        # First, get all events where user is owner
+        owner_events = frappe.get_all(
+            'Event',
+            fields=['name'],
+            filters={
+                'owner': user
+            }
+        )
+        
+        # Get events where user is a participant
+        participant_events = frappe.db.sql("""
+            SELECT DISTINCT parent as name
+            FROM `tabEvent Participants`
+            WHERE email = %s
+        """, (user,), as_dict=True)
+        
+        # Combine both lists
+        event_names = set()
+        for event in owner_events:
+            event_names.add(event['name'])
+        for event in participant_events:
+            event_names.add(event['name'])
+        
+        if not event_names:
+            frappe.logger().info(f"User {user} has no accessible events")
+            return []
+        
+        # Fetch full event details
+        events = frappe.get_all(
+            'Event',
+            fields=['*'],
+            filters=[
+                ['name', 'in', list(event_names)]
+            ],
+            order_by='starts_on desc'
+        )
+        
+        frappe.logger().info(f"User {user} fetched {len(events)} events (filtered)")
+        return events
+        
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get User Events Error")
+        frappe.logger().error(f"Error fetching user events: {str(e)}")
+        return []
+
 import frappe
 from frappe.utils.oauth import get_oauth2_authorize_url
 

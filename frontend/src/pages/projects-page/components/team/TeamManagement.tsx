@@ -12,13 +12,16 @@ import {
 } from "lucide-react"
 
 import { AddTeamMemberDialog } from "../project/AddTeamMemberDialog"
-import { useFrappeGetDoc } from 'frappe-react-sdk'
+import { MemberDetailModal } from "./MemberDetailModal"
+import { useFrappeGetDoc, useFrappeGetDocList } from 'frappe-react-sdk'
+import { useUserRoles } from '@/hooks/useUserRoles'
 
 interface TeamMember {
   user: string
   full_name?: string
   email?: string
   image?: string
+  position?: string
   project_status?: string
   view_attachments?: boolean
 }
@@ -55,12 +58,38 @@ export function TeamManagement({
   const [showAddMemberDialog, setShowAddMemberDialog] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
   const [filterStatus, setFilterStatus] = useState("all")
-  const { data: infoOwner, error, isLoading } = useFrappeGetDoc(
+  const [selectedMember, setSelectedMember] = useState<{user: string, name?: string} | null>(null)
+  const {roles}=useUserRoles();
+  const hasProjectManager = roles.includes('Project Manager') || roles.includes('Administrator');
+  const { data: infoOwner } = useFrappeGetDoc(
     'User',     // doctype
     project.owner      // name trong User doctype thường chính là email
   )
+  
+  // Fetch User details for all project members to get position
+  const userEmails = projectUsers?.map(member => member.user).filter(Boolean) || [];
+  const { data: usersData } = useFrappeGetDocList('User', {
+    fields: ['name', 'email', 'full_name', 'position', 'user_image'],
+    filters: userEmails.length > 0 ? [['name', 'in', userEmails]] : [['name', '=', 'dummy-non-existent-user']],
+    limit: 0
+  });
+
+  // Create a map of user email to user data for quick lookup
+  const userDataMap = new Map(usersData?.map(user => [user.name || user.email, user]) || []);
+
+  // Enhance projectUsers with position from User doctype
+  const enhancedProjectUsers = projectUsers?.map(member => {
+    const userData = userDataMap.get(member.user);
+    return {
+      ...member,
+      position: userData?.position || null,
+      full_name: member.full_name || userData?.full_name,
+      image: member.image || userData?.user_image
+    };
+  }) || [];
+  
   // Filter and search team members
-  const filteredMembers = projectUsers?.filter(member => {
+  const filteredMembers = enhancedProjectUsers?.filter(member => {
     const matchesSearch = !searchQuery || 
       (member.full_name?.toLowerCase().includes(searchQuery.toLowerCase())) ||
       (member.email?.toLowerCase().includes(searchQuery.toLowerCase())) ||
@@ -73,30 +102,12 @@ export function TeamManagement({
   }) || []
 
   // Get unique project statuses for filter
-  const projectStatuses = [...new Set(projectUsers?.map(member => member.project_status).filter(Boolean))]
+  const projectStatuses = [...new Set(enhancedProjectUsers?.map(member => member.project_status).filter(Boolean))]
 
   return (
     <div className="space-y-8">
       {/* Team Overview Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">
-                Total Members
-              </p>
-              <p className="text-3xl font-bold text-slate-900 mt-2">
-                {(projectUsers?.length || 0) + 1}
-              </p>
-              <p className="text-sm text-slate-600 mt-1">
-                Including owner
-              </p>
-            </div>
-            <div className="h-14 w-14 bg-slate-100 rounded-xl flex items-center justify-center">
-              <Users className="w-7 h-7 text-slate-600" />
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
 
         <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 hover:shadow-md transition-all duration-200">
           <div className="flex items-center justify-between">
@@ -177,7 +188,7 @@ export function TeamManagement({
               </div>
               Team Members
               <span className="inline-flex px-3 py-1 text-sm font-medium bg-slate-100 text-slate-700 rounded-full border border-slate-200">
-                {filteredMembers.length} of {projectUsers?.length || 0} members
+                {filteredMembers.length} of {enhancedProjectUsers?.length || 0} members
               </span>
             </h3>
             <Button
@@ -249,7 +260,8 @@ export function TeamManagement({
               {filteredMembers.map((member: any, index: number) => (
                 <div
                   key={member.user || index}
-                  className="flex items-center justify-between p-6 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 hover:border-slate-300 transition-all duration-200"
+                  className="flex items-center justify-between p-6 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 hover:border-slate-300 transition-all duration-200 cursor-pointer"
+                  onClick={() => setSelectedMember({user: member.user, name: member.full_name || member.user})}
                 >
                   <div className="flex items-center gap-4">
                     <div className="h-14 w-14 rounded-xl bg-slate-100 flex items-center justify-center overflow-hidden shadow-sm border border-slate-200">
@@ -273,23 +285,14 @@ export function TeamManagement({
                           member.user ||
                           "Unknown User"}
                       </h4>
-                      <p className="text-slate-600 mb-2">
-                        {member.email || member.user || "No email"}
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        <span className="inline-flex px-2 py-1 text-xs font-medium bg-slate-100 text-slate-700 rounded-md border border-slate-200">
-                          👥 Team Member
-                        </span>
-                        {member.project_status && (
-                          <span className="inline-flex px-2 py-1 text-xs font-medium bg-emerald-100 text-emerald-700 rounded-md border border-emerald-200">
-                            📊 {member.project_status}
-                          </span>
-                        )}
-                        {member.view_attachments && (
-                          <span className="inline-flex px-2 py-1 text-xs font-medium bg-slate-100 text-slate-700 rounded-md border border-slate-200">
-                            📎 File Access
-                          </span>
-                        )}
+                      <div className="flex items-center gap-2 mb-2">
+                        <button className="px-3 py-1 bg-slate-50 text-slate-600 rounded-lg shadow-sm hover:bg-slate-100 transition">
+                          {member.email || member.user || "No email"}
+                        </button>
+                        <span className="text-slate-400">|</span>
+                        <button className="px-3 py-1 bg-slate-50 text-slate-700 font-bold rounded-lg shadow-sm hover:bg-slate-100 transition">
+                          {member.position || "No position"}
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -298,7 +301,10 @@ export function TeamManagement({
                       size="sm"
                       variant="outline"
                       className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-300"
-                      onClick={() => onRemoveMember(member.user)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onRemoveMember(member.user)
+                      }}
                     >
                       <Trash2 className="h-4 w-4 mr-2" />
                       Remove
@@ -363,6 +369,16 @@ export function TeamManagement({
           setShowAddMemberDialog(false)
         }}
       />
+
+      {/* Member Detail Modal */}
+      {selectedMember && hasProjectManager && (
+        <MemberDetailModal
+          isOpen={!!selectedMember}
+          onClose={() => setSelectedMember(null)}
+          memberUser={selectedMember.user}
+          memberName={selectedMember.name}
+        />
+      )}
     </div>
   )
 }

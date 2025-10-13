@@ -99,19 +99,15 @@ export class PhaseTaskService {
               ...phaseTaskData
             }
           });
-
-          console.log('Project Phase Task created successfully:', phaseTaskResult);
-          
+         
           // Force save parent document to ensure child table is committed
           try {
-            console.log('Saving parent phase document to commit child table changes...');
             const saveResult = await saveCall({
               doc: {
                 doctype: 'project_phase',
                 name: taskData.phaseId
               }
             });
-            console.log('Parent phase saved successfully:', saveResult);
           } catch (saveError) {
             console.warn('Failed to save parent phase, but child was created:', saveError);
           }

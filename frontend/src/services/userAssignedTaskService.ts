@@ -10,7 +10,8 @@ export interface EnrichedTask extends Task {
 
 export interface EnrichedSubTask extends SubTask {
   task_subject?: string;
-  project_name?: string;
+  project?: string; // Project ID from parent task
+  project_name?: string; // Project display name
   assignedTodo?: ToDo;
 }
 

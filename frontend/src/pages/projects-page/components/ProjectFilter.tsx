@@ -2,6 +2,9 @@ import React from 'react';
 import { Search, Filter, Grid, List } from 'lucide-react';
 import { useTeams } from '@/services';
 import type { Project } from '@/types/Projects/Project';
+import type { ProjectRDTemplate } from '@/types/Todo/ProjectRDTemplate';
+import { useFrappeGetDocList } from 'frappe-react-sdk';
+
 
 interface ProjectFilterProps {
   projects: Project[];
@@ -14,6 +17,7 @@ interface FilterState {
   searchText: string;
   selectedTeam: string;
   selectedStatus: string;
+  selectedRDTemplate?: string;
 }
 
 const ProjectFilter: React.FC<ProjectFilterProps> = ({ 
@@ -25,13 +29,43 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
   const [filters, setFilters] = React.useState<FilterState>({
     searchText: '',
     selectedTeam: '',
-    selectedStatus: ''
+    selectedStatus: '',
+    selectedRDTemplate: ''
   });
   const [showFilterDropdown, setShowFilterDropdown] = React.useState(false);
 
   // Get teams for filter dropdown
   const { data: teams = [] } = useTeams();
+  const { data: projectRDTemplates = [] } = useFrappeGetDocList("ProjectRDTemplate", {
+      fields: ["*"],
+    })
+  
+  const { data: Phase = [] } = useFrappeGetDocList("project_phase", {
+    fields: ["subject","project"],
+    filters: [["subject", "=", "GIAI ĐOẠN 1: HÌNH THÀNH Ý TƯỞNG VÀ PHÁT TRIỂN KHÁI NIỆM"]],
+    limit:5000,
+  })
 
+  const sopProjects = React.useMemo(() => {
+  return Phase.map(p => p.project); // ['PROJ-00001', 'PROJ-00007', ...]
+}, [Phase]);
+
+// Gán Template "Quy trình SOP của R&D" cho những project thuộc danh sách trên
+const projectsWithTemplate = React.useMemo(() => {
+  return projects.map(p => {
+    const isSOP = sopProjects.includes(p.name);
+    return {
+      ...p,
+      rd_template: isSOP ? 'Quy trình SOP của R&D' : p.rd_template || 'Quản lý công việc'
+    };
+  });
+}, [projects, sopProjects]);
+
+const rdTemplateOptions = [
+  { value: '', label: 'All Templates' },
+  { value: 'Quy trình SOP của R&D', label: 'Quy trình SOP của R&D' },
+  { value: 'Quản lý công việc', label: 'Quản lý công việc' },
+];
   // Status options
   const statusOptions = [
     { value: '', label: 'All Status' },
@@ -60,7 +94,7 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
 
   // Apply filters whenever filter state changes
   React.useEffect(() => {
-    let filtered = [...projects];
+    let filtered = [...projectsWithTemplate ];
 
     // Filter by search text (project name)
     if (filters.searchText.trim()) {
@@ -84,8 +118,13 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
       filtered = filtered.filter(project => project.status === filters.selectedStatus);
     }
 
+    // Filter by RD Template
+    if (filters.selectedRDTemplate) {
+      filtered = filtered.filter(project => project.rd_template === filters.selectedRDTemplate);
+    }
+
     onFilteredProjectsChange(filtered);
-  }, [filters.searchText, filters.selectedTeam, filters.selectedStatus, projects]); // More specific dependencies
+  }, [filters,projectsWithTemplate]); // More specific dependencies
 
   const handleFilterChange = (key: keyof FilterState, value: string) => {
     setFilters(prev => ({ ...prev, [key]: value }));
@@ -95,11 +134,12 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
     setFilters({
       searchText: '',
       selectedTeam: '',
-      selectedStatus: ''
+      selectedStatus: '',
+      selectedRDTemplate: ''
     });
   };
 
-  const hasActiveFilters = filters.searchText || filters.selectedTeam || filters.selectedStatus;
+  const hasActiveFilters = filters.searchText || filters.selectedTeam || filters.selectedStatus || filters.selectedRDTemplate;
 
   return (
     <div className="bg-white shadow-sm rounded-lg border border-gray-200 p-4">
@@ -133,7 +173,7 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
               Bộ lọc
               {hasActiveFilters && (
                 <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                  {[filters.selectedTeam, filters.selectedStatus].filter(Boolean).length}
+                  {[filters.selectedTeam, filters.selectedStatus, filters.selectedRDTemplate].filter(Boolean).length}
                 </span>
               )}
             </button>
@@ -197,6 +237,33 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
                       ))}
                     </select>
                   </div>
+
+                  {/* RD Template Filter */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      RD Template
+                    </label>
+                    <select
+                      value={filters.selectedRDTemplate}
+                      onChange={(e) => handleFilterChange('selectedRDTemplate', e.target.value)}
+                      className="block w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      disabled={teams.length === 0}
+                    >
+                      {rdTemplateOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    {teams.length === 0 && (
+                      <p className="text-xs text-gray-500 mt-1">No teams available</p>
+                    )}
+                    {teams.length > 0 && projects.filter(p => p.team).length === 0 && (
+                      <p className="text-xs text-yellow-600 mt-1">
+                        Projects haven't been assigned to RD Templates yet
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -239,7 +306,7 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
                   Team: {teamOptions.find(t => t.value === filters.selectedTeam)?.label}
                   <button
                     onClick={() => handleFilterChange('selectedTeam', '')}
-                    className="ml-1 text-blue-600 hover:text-blue-800"
+                    className="ml-1 text-green-600 hover:text-green-800"
                   >
                     ×
                   </button>
@@ -250,6 +317,17 @@ const ProjectFilter: React.FC<ProjectFilterProps> = ({
                   Status: {filters.selectedStatus}
                   <button
                     onClick={() => handleFilterChange('selectedStatus', '')}
+                    className="ml-1 text-green-600 hover:text-green-800"
+                  >
+                    ×
+                  </button>
+                </span>
+              )}
+              {filters.selectedRDTemplate && (
+                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                  RD Template: {filters.selectedRDTemplate}
+                  <button
+                    onClick={() => handleFilterChange('selectedRDTemplate', '')}
                     className="ml-1 text-green-600 hover:text-green-800"
                   >
                     ×

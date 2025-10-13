@@ -1,6 +1,11 @@
 import { useAllTaskOfTeam } from '@/services';
 import { getStatusColor } from '@/utils/color';
+import { truncateName } from '@/utils/truncateName';
+// ...existing code...
 import React, { useState, useMemo } from 'react';
+import { AssignTaskToUser } from './AssignTaskToUser';
+import { useFrappeGetDocList } from 'frappe-react-sdk';
+import type { Project } from '@/types/Projects/Project';
 
 interface LeaderTasksViewProps {
   teamDataError: any;
@@ -9,6 +14,8 @@ interface LeaderTasksViewProps {
   setSelectedMember: (id: string | null) => void;
   formatDate: (dateString: string) => { formatted: string; isOverdue: boolean; display: string };
   handleTaskClick: (task: any) => void;
+  teamName?: string[] | null;
+  onTaskUpdated?: () => void; // Callback to refresh data after task update
 }
 
 const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
@@ -18,8 +25,34 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
   setSelectedMember,
   formatDate,
   handleTaskClick,
+  teamName,
+  onTaskUpdated,
 }) => {
   const status = useAllTaskOfTeam();
+  
+  // Fetch all projects to create a mapping of project ID to project name
+  const { data: projectsList, mutate: mutateProjectsList } = useFrappeGetDocList<Project>('Project', {
+    fields: ['name', 'project_name'],
+    limit: 0
+  });
+
+  // Create a mapping of project ID to project name
+  const projectNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    if (projectsList) {
+      projectsList.forEach(project => {
+        if (project.name) {
+          map[project.name] = project.project_name || project.name;
+        }
+      });
+    }
+    return map;
+  }, [projectsList]);
+
+  // Helper function to get project name from project ID
+  const getProjectName = (projectId: string) => {
+    return projectNameMap[projectId] || projectId;
+  };
   
   // States for user search and pagination
   const [userSearchTerm, setUserSearchTerm] = useState('');
@@ -74,6 +107,54 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
   
   const totalTaskPages = Math.ceil(filteredTasks.length / tasksPerPage);
   
+  // Calculate user-specific statistics
+  const userStatistics = useMemo(() => {
+    if (!selectedMember) {
+      // Calculate open tasks from total - working - completed
+      const open = status.total - status.working - status.completed;
+      return {
+        total: status.total,
+        open: open >= 0 ? open : 0,
+        working: status.working,
+        completed: status.completed,
+        overdue: status.overdue,
+        title: "Dashboard Tổng Quan"
+      };
+    }
+    
+    const member = teamMembersData.find((m) => m.id === selectedMember);
+    if (!member) {
+      return {
+        total: 0,
+        open: 0,
+        working: 0,
+        completed: 0,
+        overdue: 0,
+        title: "Dashboard Tổng Quan"
+      };
+    }
+    
+    const tasks = member.tasks || [];
+    const total = tasks.length;
+    const open = tasks.filter((task: any) => task.status === 'Open').length;
+    const working = tasks.filter((task: any) => task.status === 'Working').length;
+    const completed = tasks.filter((task: any) => task.status === 'Completed').length;
+    const overdue = tasks.filter((task: any) => {
+      const dueDate = new Date(task.dueDate);
+      const now = new Date();
+      return dueDate < now && task.status !== 'Completed';
+    }).length;
+    
+    return {
+      total,
+      open,
+      working,
+      completed,
+      overdue,
+      title: `Dashboard - ${member.name}`
+    };
+  }, [selectedMember, teamMembersData, status]);
+  
   // Reset task pagination when filters change
   React.useEffect(() => {
     setCurrentTaskPage(1);
@@ -93,27 +174,80 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
   const setCurrentTaskPageSafe = (page: number) => {
     setCurrentTaskPage(Math.max(1, Math.min(page, totalTaskPages)));
   };
+
+  // Helper function to get parent task name by ID
+  const getParentTaskName = (parentTaskId: string, currentMemberTasks: any[]) => {
+    const parentTask = currentMemberTasks.find(task => task.id === parentTaskId);
+    return parentTask ? parentTask.title : parentTaskId; // Fallback to ID if not found
+  };
+
+  // Function to refresh all data
+  const refreshAllData = React.useCallback(async () => {
+    await mutateProjectsList();
+  }, [mutateProjectsList]);
+
+  // Expose refresh function via window object for external access (optional)
+  React.useEffect(() => {
+    (window as any).refreshLeaderTasksData = refreshAllData;
+    return () => {
+      delete (window as any).refreshLeaderTasksData;
+    };
+  }, [refreshAllData]);
+
+  // Call onTaskUpdated callback when provided (triggered from parent)
+  React.useEffect(() => {
+    if (onTaskUpdated) {
+      // This will be called from parent component when task is updated
+      const handleUpdate = async () => {
+        await refreshAllData();
+      };
+      (window as any).triggerLeaderTasksRefresh = handleUpdate;
+      return () => {
+        delete (window as any).triggerLeaderTasksRefresh;
+      };
+    }
+  }, [onTaskUpdated, refreshAllData]);
+
+  // State để điều khiển dialog assign task
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   return (
     <div className="space-y-8">
       {/* Dashboard tổng quan */}
       <section>
-        <h2 className="text-2xl font-bold text-slate-900">Dashboard Tổng Quan</h2>
-        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-bold text-slate-900">{userStatistics.title}</h2>
+          {selectedMember && (
+            <button
+              onClick={() => setSelectedMember(null)}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+              </svg>
+              Xem tổng quan team
+            </button>
+          )}
+        </div>
+        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
           <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
             <p className="text-sm font-medium text-slate-500">Tổng công việc</p>
-            <p className="text-3xl font-bold text-slate-900 mt-1">{status.total}</p>
+            <p className="text-3xl font-bold text-slate-900 mt-1">{userStatistics.total}</p>
+          </div>
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <p className="text-sm font-medium text-slate-500">Đang mở</p>
+            <p className="text-3xl font-bold text-blue-500 mt-1">{userStatistics.open}</p>
           </div>
           <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
             <p className="text-sm font-medium text-slate-500">Đang thực hiện</p>
-            <p className="text-3xl font-bold text-orange-500 mt-1">{status.working}</p>
+            <p className="text-3xl font-bold text-orange-500 mt-1">{userStatistics.working}</p>
           </div>
           <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
             <p className="text-sm font-medium text-slate-500">Hoàn thành</p>
-            <p className="text-3xl font-bold text-emerald-500 mt-1">{status.completed}</p>
+            <p className="text-3xl font-bold text-emerald-500 mt-1">{userStatistics.completed}</p>
           </div>
           <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
             <p className="text-sm font-medium text-slate-500">Trễ hạn</p>
-            <p className="text-3xl font-bold text-red-500 mt-1">{status.overdue}</p>
+            <p className="text-3xl font-bold text-red-500 mt-1">{userStatistics.overdue}</p>
           </div>
         </div>
       </section>
@@ -227,6 +361,20 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
                     <div className="flex items-center justify-between mb-4">
                       <h3 className="font-bold text-slate-800">Công việc của {member.name}</h3>
                       <span className="text-sm text-slate-500">({filteredTasks.length} công việc)</span>
+                      {/* Nút mở dialog assign task */}
+                      <button
+                        className="ml-4 px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm"
+                        onClick={() => setAssignDialogOpen(true)}
+                      >
+                        Giao việc cho {member.name}
+                      </button>
+                      <AssignTaskToUser
+                        isOpen={assignDialogOpen}
+                        onClose={() => setAssignDialogOpen(false)}
+                        preselectedUser={{ id: member.id, name: member.name }}
+                        teamFilter={teamName || []}
+                        onSuccess={() => setAssignDialogOpen(false)}
+                      />
                     </div>
                     
                     {/* Task Search and Filters */}
@@ -321,10 +469,23 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
                                         <path fillRule="evenodd" d="M7.707 3.293a1 1 0 010 1.414L5.414 7H11a7 7 0 017 7v2a1 1 0 11-2 0v-2a5 5 0 00-5-5H5.414l2.293 2.293a1 1 0 11-1.414 1.414L2.586 7l3.707-3.707a1 1 0 011.414 0z" clipRule="evenodd" />
                                       </svg>
                                     )}
-                                    <span className="truncate">{task.title}</span>
+                                    <span 
+                                      className="truncate cursor-help" 
+                                      title={task.title}
+                                    >
+                                      {truncateName(task.title, 40)}
+                                    </span>
                                   </div>
                                   {task.parentTask && (
-                                    <div className="text-xs text-slate-500 mt-1">↳ Subtask của: {task.parentTask}</div>
+                                    <div className="text-xs text-slate-500 mt-1">
+                                      ↳ Subtask của: 
+                                      <span 
+                                        className="cursor-help ml-1" 
+                                        title={getParentTaskName(task.parentTask, member.tasks)}
+                                      >
+                                        {truncateName(getParentTaskName(task.parentTask, member.tasks), 30)}
+                                      </span>
+                                    </div>
                                   )}
                                 </td>
                                 <td className="px-4 py-3">
@@ -336,7 +497,9 @@ const LeaderTasksView: React.FC<LeaderTasksViewProps> = ({
                                     {task.type}
                                   </span>
                                 </td>
-                                <td className="px-4 py-3 truncate">{task.project}</td>
+                                <td className="px-4 py-3 truncate" title={task.project}>
+                                  {getProjectName(task.project)}
+                                </td>
                                 <td className="px-4 py-3">
                                   {task.taskProgress !== undefined ? (
                                     <div className="flex items-center gap-2">

@@ -155,4 +155,6 @@ export interface User{
 	api_secret?: string
 	/**	Onboarding Status : Small Text	*/
 	onboarding_status?: string
+	/** Position : Data	 */
+	position?: string
 }

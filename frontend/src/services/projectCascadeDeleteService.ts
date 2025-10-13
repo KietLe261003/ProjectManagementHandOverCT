@@ -6,9 +6,7 @@ export class ProjectCascadeDeleteService {
     const { call: getListCall } = useFrappePostCall('frappe.client.get_list');
 
     const deleteProjectCascade = async (projectName: string) => {
-      try {
-        console.log(`Starting cascade delete for project: ${projectName}`);
-        
+      try {        
         // Validate project exists first
         try {
           const projectResponse = await getListCall({
@@ -30,97 +28,7 @@ export class ProjectCascadeDeleteService {
         let deletedTasks = 0;
         let deletedPhases = 0;
         
-        // Step 1: Get all tasks for this project
-        console.log('Step 1: Fetching all tasks...');
-        let tasks = [];
-        try {
-          const tasksResponse = await getListCall({
-            doctype: 'Task',
-            fields: ['name'],
-            filters: [['project', '=', projectName]],
-            limit_page_length: 1000 // Get all tasks
-          });
-          
-          tasks = tasksResponse?.message || [];
-          console.log(`Found ${tasks.length} tasks to delete`);
-        } catch (taskFetchError) {
-          console.error('Error fetching tasks:', taskFetchError);
-          // Continue with deletion even if we can't fetch tasks - they might not exist
-          console.log('Continuing with deletion despite task fetch error...');
-        }
-
-        // Step 2: For each task, delete all its subtasks
-        if (tasks.length > 0) {
-          console.log(`Step 2: Processing ${tasks.length} tasks for subtask deletion...`);
-          for (const task of tasks) {
-            console.log(`Step 2: Deleting subtasks for task ${task.name}...`);
-            
-            try {
-              const subtasksResponse = await getListCall({
-                doctype: 'SubTask',
-                fields: ['name'],
-                filters: [['task', '=', task.name]],
-                limit_page_length: 1000
-              });
-              
-              const subtasks = subtasksResponse?.message || [];
-              console.log(`Found ${subtasks.length} subtasks for task ${task.name}`);
-              
-              // Delete all subtasks for this task
-              for (const subtask of subtasks) {
-                try {
-                  console.log(`Deleting subtask: ${subtask.name}`);
-                  await deleteCall({
-                    doctype: 'SubTask',
-                    name: subtask.name
-                  });
-                  deletedSubtasks++;
-                  console.log(`Successfully deleted subtask: ${subtask.name}`);
-                  
-                  // Small delay to prevent overwhelming the server
-                  await new Promise(resolve => setTimeout(resolve, 100));
-                } catch (error) {
-                  console.error(`Error deleting subtask ${subtask.name}:`, error);
-                  // Continue with other subtasks even if one fails
-                }
-              }
-            } catch (subtaskFetchError) {
-              console.error(`Error fetching subtasks for task ${task.name}:`, subtaskFetchError);
-              // Continue with other tasks even if subtask fetch fails
-            }
-          }
-          
-          // Wait a bit before proceeding to task deletion
-          await new Promise(resolve => setTimeout(resolve, 500));
-        }
-
-        // Step 3: Delete all tasks
-        if (tasks.length > 0) {
-          console.log(`Step 3: Deleting ${tasks.length} tasks...`);
-          for (const task of tasks) {
-            try {
-              console.log(`Deleting task: ${task.name}`);
-              await deleteCall({
-                doctype: 'Task',
-                name: task.name
-              });
-              deletedTasks++;
-              console.log(`Successfully deleted task: ${task.name}`);
-              
-              // Small delay to prevent overwhelming the server
-              await new Promise(resolve => setTimeout(resolve, 100));
-            } catch (error) {
-              console.error(`Error deleting task ${task.name}:`, error);
-              // Continue with other tasks even if one fails
-            }
-          }
-          
-          // Wait a bit before proceeding to phase deletion
-          await new Promise(resolve => setTimeout(resolve, 500));
-        }
-
-        // Step 4: Get and delete all phases
-        console.log('Step 4: Deleting all phases...');
+        // Step 1: Get all phases for this project
         let phases = [];
         try {
           const phasesResponse = await getListCall({
@@ -129,30 +37,223 @@ export class ProjectCascadeDeleteService {
             filters: [['project', '=', projectName]],
             limit_page_length: 1000
           });
-          
           phases = phasesResponse?.message || [];
-          console.log(`Found ${phases.length} phases to delete`);
         } catch (phaseFetchError) {
           console.error('Error fetching phases:', phaseFetchError);
-          // Continue with deletion even if we can't fetch phases
-          console.log('Continuing with deletion despite phase fetch error...');
         }
-        
+
+        // Step 2: For each phase, delete all tasks (and their dependencies), then phase files, then the phase itself
         for (const phase of phases) {
-          try {
-            console.log(`Deleting phase: ${phase.name}`);
-            await deleteCall({
-              doctype: 'project_phase',
-              name: phase.name
-            });
+          try {           
+            // 2.1: Get all tasks of this phase
+            let phaseTasks = [];
+            try {
+              const tasksResponse = await getListCall({
+                doctype: 'Task',
+                fields: ['name'],
+                filters: [['custom_phase', '=', phase.name]],
+                limit_page_length: 1000
+              });
+              phaseTasks = tasksResponse?.message || [];
+            } catch (err) {
+              console.error('Error fetching tasks for phase', phase.name, err);
+            }
+
+            // 2.2: For each task, delete dependencies then the task
+            for (const task of phaseTasks) {
+              try {
+                // a. Delete all files attached to Task (and status_File)
+                try {
+                  const filesResponse = await getListCall({
+                    doctype: 'File',
+                    fields: ['name'],
+                    filters: [
+                      ['attached_to_doctype', '=', 'Task'],
+                      ['attached_to_name', '=', task.name]
+                    ],
+                    limit_page_length: 1000
+                  });
+                  const files = filesResponse?.message || [];
+                  
+                  for (const file of files) {
+                    // Delete status_File records linked to this file
+                    try {
+                      const statusFileResponse = await getListCall({
+                        doctype: 'status_File',
+                        fields: ['name', 'file_name'],
+                        filters: [],
+                        limit_page_length: 0
+                      });
+                      const allStatusFiles = statusFileResponse?.message || [];
+                      const matchingStatusFiles = allStatusFiles.filter((sf: any) => sf.file_name === file.name);
+
+                      for (const statusFile of matchingStatusFiles) {
+                        try {
+                          await deleteCall({ doctype: 'status_File', name: statusFile.name });
+                        } catch (e) {
+                          console.error('Error deleting status_File:', statusFile.name, e);
+                        }
+                      }
+                    } catch (e) {
+                      console.warn('Could not delete status_File for file:', file.name, e);
+                    }
+                    
+                    // Delete File
+                    try {
+                      await deleteCall({ doctype: 'File', name: file.name });
+                    } catch (e) {
+                      console.error('Error deleting file:', file.name, e);
+                    }
+                  }
+                } catch (e) {
+                  console.error('Error fetching files for task', task.name, e);
+                }
+
+                // b. Delete TaskTeam_Approver
+                try {
+                  const approverResponse = await getListCall({
+                    doctype: 'TaskTeam_Approver',
+                    fields: ['name'],
+                    filters: [['task', '=', task.name]],
+                    limit_page_length: 1000
+                  });
+                  const approvers = approverResponse?.message || [];
+                  
+                  for (const approver of approvers) {
+                    try {
+                      await deleteCall({ doctype: 'TaskTeam_Approver', name: approver.name });
+                    } catch (e) {
+                      console.error('Error deleting TaskTeam_Approver:', approver.name, e);
+                    }
+                  }
+                } catch (e) {
+                  console.error('Error deleting TaskTeam_Approver for task', task.name, e);
+                }
+
+                // c. Delete SubTasks (with their files and status_File)
+                try {
+                  const subtaskResponse = await getListCall({
+                    doctype: 'SubTask',
+                    fields: ['name'],
+                    filters: [['task', '=', task.name]],
+                    limit_page_length: 1000
+                  });
+                  const subtasks = subtaskResponse?.message || [];
+                  
+                  for (const subtask of subtasks) {
+                    try {
+                      // Delete SubTask files first
+                      const subtaskFilesResponse = await getListCall({
+                        doctype: 'File',
+                        fields: ['name'],
+                        filters: [
+                          ['attached_to_doctype', '=', 'SubTask'],
+                          ['attached_to_name', '=', subtask.name]
+                        ],
+                        limit_page_length: 1000
+                      });
+                      const subtaskFiles = subtaskFilesResponse?.message || [];
+                      
+                      for (const file of subtaskFiles) {
+                        // Delete status_File for subtask file
+                        try {
+                          const statusFileResponse = await getListCall({
+                            doctype: 'status_File',
+                            fields: ['name', 'file_name'],
+                            filters: [],
+                            limit_page_length: 0
+                          });
+                          const allStatusFiles = statusFileResponse?.message || [];
+                          const matchingStatusFiles = allStatusFiles.filter((sf: any) => sf.file_name === file.name);
+
+                          for (const statusFile of matchingStatusFiles) {
+                            await deleteCall({ doctype: 'status_File', name: statusFile.name });
+                          }
+                        } catch (e) {
+                          console.warn('Could not delete status_File for subtask file:', file.name);
+                        }
+                        
+                        // Delete subtask file
+                        try {
+                          await deleteCall({ doctype: 'File', name: file.name });
+                        } catch (e) {
+                          console.error('Error deleting subtask file:', file.name, e);
+                        }
+                      }
+                      
+                      // Now delete the SubTask
+                      await deleteCall({ doctype: 'SubTask', name: subtask.name });
+                      deletedSubtasks++;
+                    } catch (e) {
+                      console.error('Error deleting SubTask:', subtask.name, e);
+                    }
+                  }
+                } catch (e) {
+                  console.error('Error deleting SubTasks for task', task.name, e);
+                }
+
+                // d. Delete Task
+                await deleteCall({ doctype: 'Task', name: task.name });
+                deletedTasks++;
+              } catch (e) {
+                console.error('Error deleting Task', task.name, e);
+              }
+            }
+
+            // 2.3: Delete all files attached to Phase (and status_File)
+            try {
+              const filesResponse = await getListCall({
+                doctype: 'File',
+                fields: ['name'],
+                filters: [
+                  ['attached_to_doctype', '=', 'project_phase'],
+                  ['attached_to_name', '=', phase.name]
+                ],
+                limit_page_length: 1000
+              });
+              const files = filesResponse?.message || [];
+              
+              for (const file of files) {
+                // Delete status_File
+                try {
+                  const statusFileResponse = await getListCall({
+                    doctype: 'status_File',
+                    fields: ['name', 'file_name'],
+                    filters: [],
+                    limit_page_length: 0
+                  });
+                  const allStatusFiles = statusFileResponse?.message || [];
+                  const matchingStatusFiles = allStatusFiles.filter((sf: any) => sf.file_name === file.name);
+
+                  for (const statusFile of matchingStatusFiles) {
+                    try {
+                      await deleteCall({ doctype: 'status_File', name: statusFile.name });
+                    } catch (e) {
+                      console.error('Error deleting status_File:', statusFile.name, e);
+                    }
+                  }
+                } catch (e) {
+                  console.warn('Could not delete status_File for file:', file.name, e);
+                }
+                
+                // Delete File
+                try {
+                  await deleteCall({ doctype: 'File', name: file.name });
+                } catch (e) {
+                  console.error('Error deleting file:', file.name, e);
+                }
+              }
+            } catch (e) {
+              console.error('Error fetching files for phase', phase.name, e);
+            }
+
+            // 2.4: Delete Phase
+            await deleteCall({ doctype: 'project_phase', name: phase.name });
             deletedPhases++;
-            console.log(`Successfully deleted phase: ${phase.name}`);
-            
             // Small delay to prevent overwhelming the server
             await new Promise(resolve => setTimeout(resolve, 100));
           } catch (error) {
-            console.error(`Error deleting phase ${phase.name}:`, error);
-            // Continue with other phases even if one fails
+            console.error(`Error processing phase ${phase.name}:`, error);
           }
         }
         
@@ -160,9 +261,115 @@ export class ProjectCascadeDeleteService {
           // Wait a bit before proceeding to other deletions
           await new Promise(resolve => setTimeout(resolve, 500));
         }
+        
+        // Step 3: Handle any remaining tasks not linked to phases (orphaned tasks)
+        let orphanedTasks = [];
+        try {
+          const tasksResponse = await getListCall({
+            doctype: 'Task',
+            fields: ['name'],
+            filters: [['project', '=', projectName]],
+            limit_page_length: 1000
+          });
+          orphanedTasks = tasksResponse?.message || [];
+        } catch (taskFetchError) {
+          console.error('Error fetching orphaned tasks:', taskFetchError);
+        }
+
+        // Delete orphaned tasks with same dependency handling
+        for (const task of orphanedTasks) {
+          try {
+            // Delete task files and status_File
+            const filesResponse = await getListCall({
+              doctype: 'File',
+              fields: ['name'],
+              filters: [
+                ['attached_to_doctype', '=', 'Task'],
+                ['attached_to_name', '=', task.name]
+              ],
+              limit_page_length: 1000
+            });
+            const files = filesResponse?.message || [];
+            
+            for (const file of files) {
+              const statusFileResponse = await getListCall({
+                doctype: 'status_File',
+                fields: ['name', 'file_name'],
+                filters: [],
+                limit_page_length: 0
+              });
+              const allStatusFiles = statusFileResponse?.message || [];
+              const matchingStatusFiles = allStatusFiles.filter((sf: any) => sf.file_name === file.name);
+
+              for (const statusFile of matchingStatusFiles) {
+                await deleteCall({ doctype: 'status_File', name: statusFile.name });
+              }
+              await deleteCall({ doctype: 'File', name: file.name });
+            }
+
+            // Delete TaskTeam_Approver
+            const approverResponse = await getListCall({
+              doctype: 'TaskTeam_Approver',
+              fields: ['name'],
+              filters: [['task', '=', task.name]],
+              limit_page_length: 1000
+            });
+            const approvers = approverResponse?.message || [];
+            for (const approver of approvers) {
+              await deleteCall({ doctype: 'TaskTeam_Approver', name: approver.name });
+            }
+
+            // Delete SubTasks
+            const subtaskResponse = await getListCall({
+              doctype: 'SubTask',
+              fields: ['name'],
+              filters: [['task', '=', task.name]],
+              limit_page_length: 1000
+            });
+            const subtasks = subtaskResponse?.message || [];
+            for (const subtask of subtasks) {
+              // Delete subtask files
+              const subtaskFilesResponse = await getListCall({
+                doctype: 'File',
+                fields: ['name'],
+                filters: [
+                  ['attached_to_doctype', '=', 'SubTask'],
+                  ['attached_to_name', '=', subtask.name]
+                ],
+                limit_page_length: 1000
+              });
+              const subtaskFiles = subtaskFilesResponse?.message || [];
+              for (const file of subtaskFiles) {
+                const statusFileResponse = await getListCall({
+                  doctype: 'status_File',
+                  fields: ['name', 'file_name'],
+                  filters: [],
+                  limit_page_length: 0
+                });
+                const allStatusFiles = statusFileResponse?.message || [];
+                const matchingStatusFiles = allStatusFiles.filter((sf: any) => sf.file_name === file.name);
+                for (const statusFile of matchingStatusFiles) {
+                  await deleteCall({ doctype: 'status_File', name: statusFile.name });
+                }
+                await deleteCall({ doctype: 'File', name: file.name });
+              }
+              await deleteCall({ doctype: 'SubTask', name: subtask.name });
+              deletedSubtasks++;
+            }
+
+            // Delete Task
+            await deleteCall({ doctype: 'Task', name: task.name });
+            deletedTasks++;
+          } catch (error) {
+            console.error(`Error deleting orphaned task ${task.name}:`, error);
+          }
+        }
+        
+        if (orphanedTasks.length > 0) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
 
         // Step 5: Delete ToDo assignments related to the project
-        console.log('Step 5: Deleting ToDo assignments...');
         try {
           const todosResponse = await getListCall({
             doctype: 'ToDo',
@@ -174,9 +381,7 @@ export class ProjectCascadeDeleteService {
             limit_page_length: 1000
           });
           
-          const todos = todosResponse?.message || [];
-          console.log(`Found ${todos.length} ToDo assignments to delete`);
-          
+          const todos = todosResponse?.message || [];          
           for (const todo of todos) {
             try {
               await deleteCall({
@@ -192,7 +397,6 @@ export class ProjectCascadeDeleteService {
         }
 
         // Step 6: Delete project users (team members)
-        console.log('Step 6: Deleting project users...');
         try {
           const projectUsersResponse = await getListCall({
             doctype: 'Project User',
@@ -201,9 +405,7 @@ export class ProjectCascadeDeleteService {
             limit_page_length: 1000
           });
           
-          const projectUsers = projectUsersResponse?.message || [];
-          console.log(`Found ${projectUsers.length} project users to delete`);
-          
+          const projectUsers = projectUsersResponse?.message || [];          
           for (const projectUser of projectUsers) {
             try {
               await deleteCall({
@@ -218,8 +420,66 @@ export class ProjectCascadeDeleteService {
           console.error('Error fetching/deleting project users:', error);
         }
 
-        // Step 6.5: Comprehensive dependency check and cleanup
-        console.log('Step 6.5: Performing comprehensive dependency cleanup...');
+        // Step 6.5: Delete any remaining Files attached to project
+        // (Task and SubTask files were already deleted in Step 2 and 3)
+        try {
+          const filesResponse = await getListCall({
+            doctype: 'File',
+            fields: ['name'],
+            filters: [
+              ['attached_to_doctype', '=', 'Project'],
+              ['attached_to_name', '=', projectName]
+            ],
+            limit_page_length: 1000
+          });
+          
+          const files = filesResponse?.message || [];
+          
+          // First, get all status_File records
+          let allStatusFiles: any[] = [];
+          try {
+            const statusFileResponse = await getListCall({
+              doctype: 'status_File',
+              fields: ['name', 'file_name'],
+              filters: [],
+              limit_page_length: 0
+            });
+            allStatusFiles = statusFileResponse?.message || [];
+          } catch (error) {
+            console.error('Error fetching status_File records:', error);
+          }
+          
+          for (const file of files) {
+            try {
+              // First, delete status_File records linked to this file
+              const matchingStatusFiles = allStatusFiles.filter((sf: any) => sf.file_name === file.name);
+              for (const statusFile of matchingStatusFiles) {
+                try {
+                  await deleteCall({
+                    doctype: 'status_File',
+                    name: statusFile.name
+                  });
+                  await new Promise(resolve => setTimeout(resolve, 50));
+                } catch (statusError) {
+                  console.error(`Error deleting status_File ${statusFile.name}:`, statusError);
+                }
+              }
+              
+              // Then delete the File itself
+              await deleteCall({
+                doctype: 'File',
+                name: file.name
+              });
+              await new Promise(resolve => setTimeout(resolve, 100));
+            } catch (error) {
+              console.error(`Error deleting File ${file.name}:`, error);
+            }
+          }
+        } catch (error) {
+          console.error('Error handling project file deletions:', error);
+        }
+
+        // Step 6.7: Comprehensive dependency check and cleanup
         
         // Check for any remaining dependencies that might prevent project deletion
         const dependencyChecks = [
@@ -229,15 +489,17 @@ export class ProjectCascadeDeleteService {
           { doctype: 'Project User', filter: [['parent', '=', projectName]] },
           { doctype: 'ToDo', filter: [['reference_type', '=', 'Project'], ['reference_name', '=', projectName]] },
           { doctype: 'ToDo', filter: [['reference_type', '=', 'Task'], ['reference_name', 'like', `%${projectName}%`]] },
+          { doctype: 'status_File', filter: [['parent', '=', projectName]] },
           // Add more potential dependencies
           { doctype: 'Communication', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
           { doctype: 'File', filter: [['attached_to_doctype', '=', 'Project'], ['attached_to_name', '=', projectName]] },
           { doctype: 'Comment', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
+          { doctype: 'Activity Log', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
+          { doctype: 'Version', filter: [['ref_doctype', '=', 'Project'], ['docname', '=', projectName]] },
         ];
         
         for (const check of dependencyChecks) {
           try {
-            console.log(`Checking for remaining ${check.doctype} dependencies...`);
             const remainingResponse = await getListCall({
               doctype: check.doctype,
               fields: ['name'],
@@ -247,14 +509,12 @@ export class ProjectCascadeDeleteService {
             
             const remainingItems = remainingResponse?.message || [];
             if (remainingItems.length > 0) {
-              console.log(`Found ${remainingItems.length} remaining ${check.doctype} items, deleting them...`);
               for (const item of remainingItems) {
                 try {
                   await deleteCall({
                     doctype: check.doctype,
                     name: item.name
                   });
-                  console.log(`Deleted remaining ${check.doctype}: ${item.name}`);
                   // Small delay between deletions
                   await new Promise(resolve => setTimeout(resolve, 100));
                 } catch (deleteError) {
@@ -263,7 +523,6 @@ export class ProjectCascadeDeleteService {
                 }
               }
             } else {
-              console.log(`No remaining ${check.doctype} dependencies found.`);
             }
           } catch (checkError) {
             console.error(`Error checking ${check.doctype} dependencies:`, checkError);
@@ -275,7 +534,6 @@ export class ProjectCascadeDeleteService {
         await new Promise(resolve => setTimeout(resolve, 1000));
 
         // Step 7: Finally, delete the project itself
-        console.log('Step 7: Deleting the project...');
         
         // Wait a bit before deleting the project to ensure all related items are fully deleted
         await new Promise(resolve => setTimeout(resolve, 1000));
@@ -287,7 +545,6 @@ export class ProjectCascadeDeleteService {
         while (projectDeleteAttempts < maxProjectDeleteAttempts) {
           try {
             projectDeleteAttempts++;
-            console.log(`Attempting to delete project ${projectName} (attempt ${projectDeleteAttempts}/${maxProjectDeleteAttempts})`);
             
             await deleteCall({
               doctype: 'Project',
@@ -295,7 +552,6 @@ export class ProjectCascadeDeleteService {
             });
             
             // Verify the project was actually deleted
-            console.log(`Verifying project ${projectName} deletion...`);
             try {
               const verifyResponse = await getListCall({
                 doctype: 'Project',
@@ -308,17 +564,13 @@ export class ProjectCascadeDeleteService {
                 // Project still exists, this attempt failed
                 throw new Error('Project still exists after deletion attempt');
               } else {
-                console.log(`Successfully verified project ${projectName} deletion`);
               }
             } catch (verifyError: any) {
               if (verifyError.message === 'Project still exists after deletion attempt') {
                 throw verifyError; // Re-throw our custom error
               }
               // If verification fails due to project not found, that's actually good
-              console.log(`Project ${projectName} not found during verification - deletion successful`);
             }
-            
-            console.log(`Successfully deleted project: ${projectName}`);
             break; // Success, exit the retry loop
             
           } catch (projectDeleteError: any) {
@@ -326,69 +578,87 @@ export class ProjectCascadeDeleteService {
             
             // If this is not the last attempt, wait and try again
             if (projectDeleteAttempts < maxProjectDeleteAttempts) {
-              console.log(`Waiting before retry attempt ${projectDeleteAttempts + 1}...`);
               await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds before retry
-              
-              // Try to clean up any remaining dependencies before retrying
-              console.log('Attempting to clean up remaining dependencies...');
-              
-              // Check for any remaining project users that might have been missed
-              try {
-                const remainingProjectUsersResponse = await getListCall({
-                  doctype: 'Project User',
-                  fields: ['name'],
-                  filters: [['parent', '=', projectName]],
-                  limit_page_length: 1000
-                });
-                
-                const remainingProjectUsers = remainingProjectUsersResponse?.message || [];
-                if (remainingProjectUsers.length > 0) {
-                  console.log(`Found ${remainingProjectUsers.length} remaining project users, deleting them...`);
-                  for (const projectUser of remainingProjectUsers) {
-                    try {
-                      await deleteCall({
-                        doctype: 'Project User',
-                        name: projectUser.name
-                      });
-                      console.log(`Deleted remaining project user: ${projectUser.name}`);
-                    } catch (cleanupError) {
-                      console.error(`Error deleting remaining project user ${projectUser.name}:`, cleanupError);
+                            
+              // Check for any remaining dependencies that might have been missed
+              const retryDependencyChecks = [
+                { doctype: 'Project User', filter: [['parent', '=', projectName]] },
+                { doctype: 'status_File', filter: [['parent', '=', projectName]] },
+                { doctype: 'File', filter: [['attached_to_doctype', '=', 'Project'], ['attached_to_name', '=', projectName]] },
+                { doctype: 'ToDo', filter: [['reference_type', '=', 'Project'], ['reference_name', '=', projectName]] },
+                { doctype: 'Communication', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
+                { doctype: 'Comment', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
+                { doctype: 'Activity Log', filter: [['reference_doctype', '=', 'Project'], ['reference_name', '=', projectName]] },
+                { doctype: 'Version', filter: [['ref_doctype', '=', 'Project'], ['docname', '=', projectName]] },
+              ];
+
+              for (const check of retryDependencyChecks) {
+                try {
+                  const remainingResponse = await getListCall({
+                    doctype: check.doctype,
+                    fields: ['name'],
+                    filters: check.filter,
+                    limit_page_length: 1000
+                  });
+                  
+                  const remainingItems = remainingResponse?.message || [];
+                  if (remainingItems.length > 0) {
+                    for (const item of remainingItems) {
+                      try {
+                        await deleteCall({
+                          doctype: check.doctype,
+                          name: item.name
+                        });
+                        await new Promise(resolve => setTimeout(resolve, 100));
+                      } catch (cleanupError) {
+                        console.error(`Error deleting remaining ${check.doctype} ${item.name}:`, cleanupError);
+                      }
                     }
+                    // Wait after cleaning up each doctype
+                    await new Promise(resolve => setTimeout(resolve, 500));
                   }
+                } catch (cleanupError) {
+                  console.error(`Error during ${check.doctype} cleanup:`, cleanupError);
                 }
-              } catch (cleanupError) {
-                console.error('Error during dependency cleanup:', cleanupError);
               }
               
-              // Check for any remaining todos
+              // Additional comprehensive cleanup for all possible ToDo variations
               try {
-                const remainingTodosResponse = await getListCall({
-                  doctype: 'ToDo',
-                  fields: ['name'],
-                  filters: [
-                    ['reference_type', '=', 'Project'],
-                    ['reference_name', '=', projectName]
-                  ],
-                  limit_page_length: 1000
-                });
-                
-                const remainingTodos = remainingTodosResponse?.message || [];
-                if (remainingTodos.length > 0) {
-                  console.log(`Found ${remainingTodos.length} remaining todos, deleting them...`);
-                  for (const todo of remainingTodos) {
-                    try {
-                      await deleteCall({
-                        doctype: 'ToDo',
-                        name: todo.name
-                      });
-                      console.log(`Deleted remaining todo: ${todo.name}`);
-                    } catch (cleanupError) {
-                      console.error(`Error deleting remaining todo ${todo.name}:`, cleanupError);
+                const allTodoFilters = [
+                  [['reference_type', '=', 'Project'], ['reference_name', '=', projectName]],
+                  [['reference_type', '=', 'Task'], ['reference_name', 'like', `%${projectName}%`]],
+                  [['reference_type', '=', 'SubTask'], ['reference_name', 'like', `%${projectName}%`]],
+                ];
+
+                for (const filters of allTodoFilters) {
+                  try {
+                    const remainingTodosResponse = await getListCall({
+                      doctype: 'ToDo',
+                      fields: ['name'],
+                      filters: filters,
+                      limit_page_length: 1000
+                    });
+                    
+                    const remainingTodos = remainingTodosResponse?.message || [];
+                    if (remainingTodos.length > 0) {
+                      for (const todo of remainingTodos) {
+                        try {
+                          await deleteCall({
+                            doctype: 'ToDo',
+                            name: todo.name
+                          });
+                          await new Promise(resolve => setTimeout(resolve, 50));
+                        } catch (cleanupError) {
+                          console.error(`Error deleting remaining todo ${todo.name}:`, cleanupError);
+                        }
+                      }
                     }
+                  } catch (filterError) {
+                    console.error(`Error with ToDo filter ${JSON.stringify(filters)}:`, filterError);
                   }
                 }
               } catch (cleanupError) {
-                console.error('Error during todo cleanup:', cleanupError);
+                console.error('Error during comprehensive todo cleanup:', cleanupError);
               }
               
             } else {
@@ -425,8 +695,6 @@ export class ProjectCascadeDeleteService {
             }
           }
         }
-
-        console.log(`Successfully completed cascade delete for project: ${projectName}`);
         
         return {
           success: true,

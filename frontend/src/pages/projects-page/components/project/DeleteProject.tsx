@@ -28,7 +28,6 @@ const DeleteProject: React.FC<DeleteProjectProps> = ({ project, isOpen, onClose,
     }
 
     if (isLoading) {
-      console.log('Delete already in progress, ignoring duplicate request');
       return;
     }
 
@@ -36,9 +35,7 @@ const DeleteProject: React.FC<DeleteProjectProps> = ({ project, isOpen, onClose,
     setError(null);
     setDeletionProgress('Starting deletion...');
 
-    try {
-      console.log(`Starting deletion for project: ${project.name}`);
-      
+    try {      
       setDeletionProgress('Deleting subtasks...');
       await new Promise(resolve => setTimeout(resolve, 300));
       
@@ -48,16 +45,20 @@ const DeleteProject: React.FC<DeleteProjectProps> = ({ project, isOpen, onClose,
       setDeletionProgress('Deleting project phases...');
       await new Promise(resolve => setTimeout(resolve, 300));
       
+      setDeletionProgress('Cleaning up file attachments...');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      
+      setDeletionProgress('Removing status files and links...');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      
       setDeletionProgress('Cleaning up dependencies...');
       await new Promise(resolve => setTimeout(resolve, 300));
       
       setDeletionProgress('Deleting project...');
-      const result = await deleteProjectCascade(project.name);
+      await deleteProjectCascade(project.name);
       
       setDeletionProgress('Deletion completed successfully!');
-      
-      console.log('Cascade deletion result:', result);
-      
+            
       toast.success("Project deleted successfully", {
         description: `Project "${project.name}" and all related items have been deleted.`,
       });
@@ -148,8 +149,11 @@ const DeleteProject: React.FC<DeleteProjectProps> = ({ project, isOpen, onClose,
               <li>All subtasks in all tasks</li>
               <li>All tasks in the project</li>
               <li>All project phases</li>
+              <li>All file attachments and status files</li>
               <li>All ToDo assignments</li>
               <li>All project team members</li>
+              <li>All comments and communications</li>
+              <li>All activity logs and versions</li>
               <li>The project itself</li>
             </ol>
             <div className="text-sm text-red-800 mt-2">

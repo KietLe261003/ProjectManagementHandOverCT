@@ -1,4 +1,7 @@
 import { getPriorityColor } from "@/utils/color";
+import { truncateName } from "@/utils/truncateName";
+
+
 
 // Small Kanban card component to keep the parent clean
 export const KanbanCard: React.FC<{
@@ -7,7 +10,17 @@ export const KanbanCard: React.FC<{
   formatDate: (d: string) => { formatted: string; isOverdue: boolean; display: string };
   barClass?: string;
   completed?: boolean;
-}> = ({ task, onClick, formatDate, barClass = "bg-indigo-600", completed = false }) => {
+  onProjectHover?: (project: string, x: number, y: number) => void;
+  onProjectLeave?: () => void;
+}> = ({ 
+  task, 
+  onClick, 
+  formatDate, 
+  barClass = "bg-indigo-600", 
+  completed = false,
+  onProjectHover,
+  onProjectLeave
+}) => {
   return (
     <div
       className={`kanban-card bg-white p-4 rounded-lg shadow-sm border border-slate-200 cursor-pointer ${
@@ -25,7 +38,29 @@ export const KanbanCard: React.FC<{
           {task.type}
         </span>
       </div>
-      <p className="text-xs text-slate-500 mb-3">{task.project}</p>
+      <div className="relative">
+        <p 
+          className="text-xs text-slate-500 mb-3 truncate cursor-pointer" 
+          title={task.project}
+          onMouseEnter={(e) => {
+            if (onProjectHover) {
+              const rect = e.currentTarget.getBoundingClientRect();
+              onProjectHover(
+                task.project,
+                rect.left + rect.width / 2,
+                rect.top - 10
+              );
+            }
+          }}
+          onMouseLeave={() => {
+            if (onProjectLeave) {
+              onProjectLeave();
+            }
+          }}
+        >
+          {truncateName(task.project, 25)}
+        </p>
+      </div>
 
       {/* Progress */}
       <div className="mb-3">

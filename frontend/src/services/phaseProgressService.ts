@@ -35,14 +35,11 @@ export class PhaseProgressService {
           await updateDoc('project_phase', phaseName, {
             progress: 0
           });
-          console.log(`Phase ${phaseName} progress updated to 0% (no tasks)`);
           return 0;
         }
 
         // Get progress of all tasks in this phase
-        const taskNames = phase.tasks.map((task: any) => task.task);
-        console.log(`Phase ${phaseName} has ${taskNames.length} tasks:`, taskNames);
-        
+        const taskNames = phase.tasks.map((task: any) => task.task);        
         // Get task progress for all tasks
         const tasksResponse = await fetch('/api/method/frappe.client.get_list', {
           method: 'POST',
@@ -71,7 +68,6 @@ export class PhaseProgressService {
           await updateDoc('project_phase', phaseName, {
             progress: 0
           });
-          console.log(`Phase ${phaseName} progress updated to 0% (no valid tasks)`);
           return 0;
         }
 
@@ -79,19 +75,14 @@ export class PhaseProgressService {
         let totalProgress = 0;
         tasks.forEach((task: any) => {
           const taskProgress = task.progress || 0;
-          console.log(`Task ${task.name}: ${taskProgress}%`);
           totalProgress += taskProgress;
         });
 
         const averageProgress = Math.round(totalProgress / tasks.length);
-        console.log(`Calculated phase progress: ${averageProgress}% (from ${tasks.length} tasks)`);
-
         // Update phase progress
         await updateDoc('project_phase', phaseName, {
           progress: averageProgress
         });
-        
-        console.log(`Phase ${phaseName} progress updated to ${averageProgress}% (based on ${tasks.length} tasks)`);
         return averageProgress;
       } catch (error) {
         console.error('Error calculating phase progress:', error);

@@ -17,6 +17,26 @@ import { useForm, Controller } from "react-hook-form";
 import { useCreateProject } from "@/services";
 import { useState } from "react";
 import { mutate } from "swr";
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
+
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 
 interface ProjectFormData {
   project_name: string;
@@ -34,7 +54,7 @@ interface ProjectFormData {
   notes?: string;
 }
 import { toast } from '@/utils/toastUtils';
-import { useFrappeGetDocList, useFrappeCreateDoc, useFrappePostCall, useFrappeUpdateDoc } from "frappe-react-sdk";
+import { useFrappeGetDocList, useFrappeCreateDoc, useFrappePostCall, useFrappeUpdateDoc, useFrappeAuth } from "frappe-react-sdk";
 import type { ProjectRDTemplate } from "@/types/Todo/ProjectRDTemplate";
 import type { project_phase } from "@/types/Todo/project_phase";
 import type { Task } from "@/types/Projects/Task";
@@ -48,6 +68,8 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
   const { createDoc: createPhaseDoc } = useFrappeCreateDoc();
   const { createDoc: createTaskDoc } = useFrappeCreateDoc();
   const { updateDoc: updatePhaseDoc } = useFrappeUpdateDoc();
+  const { createDoc: createProjectUserDoc } = useFrappeCreateDoc();
+  const { currentUser } = useFrappeAuth();
   const { call: getDocData } = useFrappePostCall("frappe.client.get");
   const { call: getTaskApi } = useFrappePostCall("frappe.client.get");
   
@@ -249,6 +271,24 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
     },
   });
 
+  // Function to add current user to project
+  const addUserToProject = async (projectName: string) => {
+    if (!currentUser) return;
+    
+    try {
+      await createProjectUserDoc('Project User', {
+        parent: projectName,
+        parenttype: 'Project',
+        parentfield: 'users',
+        user: currentUser,
+        project_status: 'Open' // Default status for project user
+      });
+    } catch (error) {
+      console.error('Failed to add user to project:', error);
+      // Don't throw error here as project creation should still succeed
+    }
+  };
+
   const onSubmit = async (data: ProjectFormData) => {
     try {
       // Separate the ProjectRDTemplate from the project data
@@ -256,6 +296,11 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
       
       // Create project without the project_template field since it's for ProjectRDTemplate
       const createdProject = await createProject(projectData);
+
+      // Add current user to the project
+      if (createdProject?.name) {
+        await addUserToProject(createdProject.name);
+      }
 
       // If a template was selected, create phases and tasks
       if (project_template && createdProject?.name) {
@@ -310,7 +355,7 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
           New Project
         </button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[700px] max-h-[80vh] overflow-y-auto">
         <form onSubmit={handleSubmit(onSubmit)}>
           <DialogHeader>
             <DialogTitle>Create New Project</DialogTitle>
@@ -343,25 +388,7 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
               )}
             </div>
 
-            {/* Customer */}
-            <div className="grid gap-2">
-              <Label>Customer</Label>
-              <Controller
-                name="customer"
-                control={control}
-                render={({ field }) => (
-                  <Combobox
-                    doctype="Customer"
-                    value={field.value || ""}
-                    onChange={field.onChange}
-                    placeholder="Select customer..."
-                    displayField="customer_name"
-                    valueField="name"
-                    className="w-full"
-                  />
-                )}
-              />
-            </div>
+
 
             {/* Project Type and Status */}
             <div className="grid grid-cols-2 gap-4">
@@ -386,38 +413,46 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
                 <Label>
                   Status <span className="text-red-500">*</span>
                 </Label>
-                <select
-                  {...register("status", { required: "Status is required" })}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+
+                {/* Hidden input để submit giá trị */}
+                <input type="hidden" {...register("status")} value="Open" />
+
+                {/* Khung hiển thị giá trị */}
+                <div
+                  className="flex h-10 w-full items-center rounded-md border border-input bg-background px-3 py-2 text-sm
+                    text-gray-700"
                 >
-                  <option value="Open">Open</option>
-                  <option value="Completed">Completed</option>
-                  <option value="Cancelled">Cancelled</option>
-                </select>
+                  Open
+                </div>
               </div>
             </div>
 
             {/* Priority and Team */}
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label>Priority</Label>
+                <Label>
+                  Priority <span className="text-red-500">*</span>
+                </Label>
                 <select
                   {...register("priority")}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <option value="">Select priority...</option>
                   <option value="Low">Low</option>
                   <option value="Medium">Medium</option>
                   <option value="High">High</option>
-                  <option value="Critical">Critical</option>
                 </select>
               </div>
 
               <div className="grid gap-2">
-                <Label>Team</Label>
+                <Label>
+                  Team <span className="text-red-500">*</span>
+                </Label>
                 <Controller
                   name="team"
                   control={control}
+                  rules={{
+                    required: "Team is required"
+                  }}
                   render={({ field }) => (
                     <Combobox
                       doctype="Team"
@@ -428,13 +463,20 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
                     />
                   )}
                 />
+                {errors.team && (
+                  <span className="text-red-500 text-sm">
+                    {errors.team.message}
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Company and Cost Center */}
+            {/* Company and Customer */}
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label>Company</Label>
+                <Label>
+                  Company <span className="text-red-500">*</span>
+                </Label>
                 <Controller
                   name="company"
                   control={control}
@@ -451,17 +493,17 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
               </div>
 
               <div className="grid gap-2">
-                <Label>Cost Center</Label>
+                <Label>Customer</Label>
                 <Controller
-                  name="cost_center"
+                  name="customer"
                   control={control}
                   render={({ field }) => (
                     <Combobox
-                      doctype="Cost Center"
+                      doctype="Customer"
                       value={field.value || ""}
                       onChange={field.onChange}
-                      placeholder="Select cost center..."
-                      displayField="cost_center_name"
+                      placeholder="Select customer..."
+                      displayField="customer_name"
                       valueField="name"
                       className="w-full"
                     />
@@ -507,13 +549,22 @@ const CreateProject = ({ onProjectCreated }: CreateProjectProps) => {
             </div>
 
             {/* Notes */}
-            <div className="grid gap-2">
-              <Label>Notes</Label>
-              <textarea
-                {...register("notes")}
-                placeholder="Enter project notes..."
-                rows={3}
-                className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            <div className="grid gap-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
+              <Label>Description</Label>
+              <Controller
+                name="notes"
+                control={control}
+                render={({ field }) => (
+                  <CKEditor
+                    editor={ClassicEditor as any}
+                    data={field.value || ''}
+                    disabled={isSubmitting || isLoading}
+                    onChange={(_, editor) => field.onChange(editor.getData())}
+                    config={{
+                      extraPlugins: [Base64UploadPlugin],
+                    }}
+                  />
+                )}
               />
             </div>
           </div>

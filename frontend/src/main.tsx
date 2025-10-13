@@ -14,6 +14,7 @@ import { DocumentsPage } from './pages/documents-page'
 import { BudgetPage } from './pages/budget-page'
 import { RiskPage } from './pages/risk-page'
 import { MeetingsPage } from './pages/meetings-page'
+import { EventDetailPage } from './pages/meetings-page/EventDetailPage.tsx'
 import { ReportsPage } from './pages/reports-page'
 import { SettingsPage } from './pages/settings-page'
 import { TimeTrackingPage } from './pages/TimeTrackingPage'
@@ -54,6 +55,10 @@ const router = createBrowserRouter([
       {
         path: "meetings",
         element: <MeetingsPage />,
+      },
+      {
+        path: "meetings/:eventId",
+        element: <EventDetailPage />,
       },
       {
         path: "reports",

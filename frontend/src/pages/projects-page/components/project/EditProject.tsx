@@ -9,7 +9,27 @@ import type { ProjectCreateData } from '@/services/projectService';
 import { useForm, Controller } from 'react-hook-form';
 import { Combobox } from '@/components/input/Combobox';
 import { toast } from '@/utils/toastUtils';
-import { useFrappeAuth, useFrappeGetDoc } from 'frappe-react-sdk';
+import { useUserRoles } from '@/hooks/useUserRoles';
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
+
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 
 interface EditProjectProps {
   project: Project | null;
@@ -20,37 +40,12 @@ interface EditProjectProps {
 
 const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onSuccess }) => {
   const { updateProject, isLoading } = useUpdateProject();
-  const { currentUser } = useFrappeAuth();
-
-  // Fetch complete project data with users field
-  const { data: fullProjectData } = useFrappeGetDoc(
-    "Project",
-    project?.name || "",
-    project?.name ? "Project" : undefined
-  );
-
-  // Get project users to check permissions
-  const projectUsers = fullProjectData?.users || project?.users || [];
+  const {roles}=useUserRoles();
 
   // Check if current user can change project status to Completed
   const canMarkAsCompleted = () => {
-    // Administrator can always mark as completed
-    if (currentUser === 'Administrator') {
-      return true;
-    }
-
-    // Project owner can mark as completed
-    if (project?.owner === currentUser) {
-      return true;
-    }
-
-    // Check if user is Project Manager (Owner Substitute)
-    const currentUserInProject = projectUsers.find((user: any) => user.user === currentUser);
-    if (currentUserInProject?.project_status === 'Project Manager (Owner Substitute)') {
-      return true;
-    }
-
-    return false;
+    // Administrator and Projects Manager can mark as completed
+    return roles.includes('Administrator') || roles.includes('Projects Manager');
   };
   
   const {
@@ -102,7 +97,7 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
     // Check if user is trying to set status to Completed without permission
     if (data.status === 'Completed' && !canMarkAsCompleted()) {
       toast.error("Permission denied", {
-        description: "You don't have permission to mark this project as Completed. Only Project Owner, Project Manager, or Administrator can do this.",
+        description: "You don't have permission to mark this project as Completed. Only Projects Manager can do this.",
       });
       return;
     }
@@ -167,7 +162,7 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Project</DialogTitle>
         </DialogHeader>
@@ -194,81 +189,62 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
               )}
           </div>
 
-          {/* Customer */}
-          <div className="grid gap-2">
-            <Label>Customer</Label>
-            <Controller
-              name="customer"
-              control={control}
-              render={({ field }) => (
-                <Combobox
-                  doctype="Customer"
-                  value={field.value || ""}
-                  onChange={field.onChange}
-                  placeholder="Select customer..."
-                  displayField="customer_name"
-                  valueField="name"
-                  className="w-full"
-                />
-              )}
-            />
-          </div>
-
-          {/* Project Type */}
-          <div className="grid gap-2">
-            <Label>Project Type</Label>
-            <Controller
-              name="project_type"
-              control={control}
-              render={({ field }) => (
-                <Combobox
-                  doctype="Project Type"
-                  value={field.value || ""}
-                  onChange={field.onChange}
-                  placeholder="Select type..."
-                  className="w-full"
-                />
-              )}
-            />
-          </div>
-
-          {/* Status and Priority */}
+          {/* Project Type and Status */}
           <div className="grid grid-cols-2 gap-4">
+            {/* Project Type */}
             <div className="space-y-2">
-              <Label>Status</Label>
+              <Label htmlFor="project_type">Project Type</Label>
+              <Controller
+                name="project_type"
+                control={control}
+                render={({ field }) => (
+                  <Combobox
+                    doctype="Project Type"
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    placeholder="Select type..."
+                    className="w-full"
+                  />
+                )}
+              />
+            </div>
+
+            {/* Status */}
+            <div className="space-y-2">
+              <Label htmlFor="status">Status</Label>
               <select
+                id="status"
                 {...register("status")}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md
+                          focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               >
-                <option value="">Select status...</option>
                 <option value="Open">Open</option>
                 {canMarkAsCompleted() && <option value="Completed">Completed</option>}
                 <option value="Cancelled">Cancelled</option>
               </select>
               {!canMarkAsCompleted() && (
                 <span className="text-xs text-amber-600">
-                 You dont have permission to mark Completed
+                  Only Projects Manager can mark as Completed
                 </span>
               )}
             </div>
+          </div>
 
+
+          {/* Priority and Team */}
+          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Priority</Label>
               <select
                 {...register("priority")}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <option value="">Select priority...</option>
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
                 <option value="High">High</option>
-                <option value="Urgent">Urgent</option>
               </select>
             </div>
-          </div>
 
-          {/* Team and Company */}
-          <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
               <Label>Team</Label>
               <Controller
@@ -285,7 +261,10 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
                 )}
               />
             </div>
+          </div>
 
+          {/* Company and Customer */}
+          <div className="grid grid-cols-2 gap-4">
             <div className="grid gap-2">
               <Label>Company</Label>
               <Controller
@@ -302,25 +281,28 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
                 )}
               />
             </div>
+
+            <div className="grid gap-2">
+              <Label>Customer</Label>
+              <Controller
+                name="customer"
+                control={control}
+                render={({ field }) => (
+                  <Combobox
+                    doctype="Customer"
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    placeholder="Select customer..."
+                    displayField="customer_name"
+                    valueField="name"
+                    className="w-full"
+                  />
+                )}
+              />
+            </div>
           </div>
 
-          {/* Cost Center */}
-          <div className="grid gap-2">
-            <Label>Cost Center</Label>
-            <Controller
-              name="cost_center"
-              control={control}
-              render={({ field }) => (
-                <Combobox
-                  doctype="Cost Center"
-                  value={field.value || ""}
-                  onChange={field.onChange}
-                  placeholder="Select cost center..."
-                  className="w-full"
-                />
-              )}
-            />
-          </div>
+
 
           {/* Date Range */}
           <div className="grid grid-cols-2 gap-4">
@@ -344,14 +326,22 @@ const EditProject: React.FC<EditProjectProps> = ({ project, isOpen, onClose, onS
           </div>
 
           {/* Notes */}
-          <div className="space-y-2">
-            <Label htmlFor="notes">Notes</Label>
-            <textarea
-              id="notes"
-              {...register('notes')}
-              placeholder="Enter project notes"
-              rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+          <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
+            <Label htmlFor="notes">Description</Label>
+            <Controller
+              name="notes"
+              control={control}
+              render={({ field }) => (
+                <CKEditor
+                  editor={ClassicEditor as any}
+                  data={field.value || ''}
+                  disabled={isLoading}
+                  onChange={(_, editor) => field.onChange(editor.getData())}
+                  config={{
+                    extraPlugins: [Base64UploadPlugin],
+                  }}
+                />
+              )}
             />
           </div>
 

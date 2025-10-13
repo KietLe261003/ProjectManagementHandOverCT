@@ -4,9 +4,29 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useFrappeGetDocList, useFrappeAuth, useFrappeGetDoc } from 'frappe-react-sdk';
-import { useProjectUsers } from '@/services/projectUsersService';
 import { useUpdatePhase, usePhaseAssignment } from '@/services/phaseService';
 import { toast } from '@/utils/toastUtils';
+import { useUserRoles } from '@/hooks/useUserRoles';
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
+
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 
 interface EditPhaseProps {
   phase: any;
@@ -20,9 +40,10 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
   const { updatePhase, isLoading: updateLoading, error: updateError } = useUpdatePhase();
   const { assignPhase, unassignPhase } = usePhaseAssignment();
   const { currentUser } = useFrappeAuth();
+  const { hasProjectsManager } = useUserRoles();
   
   // Fetch project users for assignment dropdown
-  const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
+  //const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
   
   // Fetch complete project data with users field
   const { data: fullProjectData } = useFrappeGetDoc(
@@ -42,8 +63,14 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
 
   // Check if current user can change phase status to Completed
   const canMarkAsCompleted = () => {
+
     // Administrator can always mark as completed
     if (currentUser === 'Administrator') {
+      return true;
+    }
+
+    // Users with Projects Manager role can mark as completed
+    if (hasProjectsManager) {
       return true;
     }
 
@@ -57,7 +84,6 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
     if (currentUserInProject?.project_status === 'Project Manager (Owner Substitute)') {
       return true;
     }
-
     return false;
   };
   
@@ -108,7 +134,7 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
     // Check if user is trying to set status to Completed without permission
     if (formData.status === 'Completed' && !canMarkAsCompleted()) {
       toast.error("Permission denied", {
-        description: "You don't have permission to mark this phase as Completed. Only Project Owner, Project Manager, or Administrator can do this.",
+        description: "You don't have permission to mark this phase as Completed. Only Project Owner, Projects Manager, or Administrator can do this.",
       });
       return;
     }
@@ -176,7 +202,7 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Phase</DialogTitle>
         </DialogHeader>
@@ -206,9 +232,7 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
               >
                 <option value="Open">Open</option>
                 <option value="Working">Working</option>
-                <option value="Pending Review">Pending Review</option>
                 {canMarkAsCompleted() && <option value="Completed">Completed</option>}
-                <option value="Cancelled">Cancelled</option>
               </select>
               {!canMarkAsCompleted() && (
                 <span className="text-xs text-amber-600">
@@ -228,7 +252,6 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
                 <option value="High">High</option>
-                <option value="Critical">Critical</option>
               </select>
             </div>
           </div>
@@ -286,39 +309,17 @@ const EditPhase: React.FC<EditPhaseProps> = ({ phase, projectName, isOpen, onClo
           </div>
 
           {/* Details */}
-          <div className="space-y-2">
+          <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
             <Label htmlFor="details">Details</Label>
-            <textarea
-              id="details"
-              value={formData.details}
-              onChange={(e) => handleInputChange('details', e.target.value)}
-              placeholder="Enter phase details"
-              rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+            <CKEditor
+              editor={ClassicEditor as any}
+              data={formData.details}
+              disabled={updateLoading}
+              onChange={(_, editor) => handleInputChange('details', editor.getData())}
+              config={{
+                extraPlugins: [Base64UploadPlugin],
+              }}
             />
-          </div>
-
-          {/* Assignment */}
-          <div className="space-y-2">
-            <Label htmlFor="assign_to">Assign To</Label>
-            <select
-              id="assign_to"
-              value={formData.assign_to}
-              onChange={(e) => handleInputChange('assign_to', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              disabled={usersLoading}
-            >
-              <option value="">Select user...</option>
-              {projectUsers?.map((projectUser) => (
-                <option 
-                  key={projectUser.name} 
-                  value={projectUser.user || projectUser.name}
-                >
-                  {projectUser.user || projectUser.name}
-                </option>
-              ))}
-            </select>
-            {usersLoading && <span className="text-sm text-gray-500">Loading users...</span>}
           </div>
 
           {/* Error Display */}

@@ -54,20 +54,12 @@ export const useProjectProgressUpdate = () => {
           console.warn('Error fetching phase document:', phase.name, error);
         }
       }
-
-      console.log(`Found ${affectedPhases.length} phases affected by task ${taskName}`);
-
       // Update progress for each affected phase
       for (const phase of affectedPhases) {
-        console.log(`Updating progress for phase ${phase.name} after task ${taskName} change`);
         await calculateAndUpdatePhaseProgress(phase.name);
       }
-
       // After updating phases, update overall project progress
-      console.log(`Updating overall project progress for ${projectName} after task ${taskName} change`);
       await calculateAndUpdateProjectProgress(projectName);
-
-      console.log(`Updated progress for ${affectedPhases.length} phases and project ${projectName} affected by task ${taskName}`);
       return affectedPhases;
     } catch (error) {
       console.error('Error updating phase progress for task:', error);
@@ -78,12 +70,7 @@ export const useProjectProgressUpdate = () => {
   const updateProjectProgress = async (projectName: string) => {
     try {
       // Update project progress using the comprehensive calculation
-      console.log(`Updating overall project progress for ${projectName}`);
       const result = await calculateAndUpdateProjectProgress(projectName);
-      
-      if (result) {
-        console.log(`Project ${projectName} progress updated to ${result.progress}% from ${result.source} (${result.count} items)`);
-      }
       
       return result;
     } catch (error) {

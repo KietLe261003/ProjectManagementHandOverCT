@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -9,19 +9,24 @@ import {
   AlertTriangle, 
   Calendar,
   BarChart3,
-  Settings,
+  ChevronsLeft,
+  ChevronsRight,
+  ShoppingCart,
+  StickyNote,
 } from 'lucide-react';
+import { NotesDialog } from '@/components/notes';
 
 const navigation = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard, subtitle: 'Tổng quan hệ thống' },
   { name: 'Dự án', href: '/projects', icon: FolderOpen, subtitle: 'Quản lý dự án R&D' },
   { name: 'Công việc', href: '/tasks', icon: CheckSquare, subtitle: 'Quản lý task và tiến độ' },
   { name: 'Tài liệu', href: '/documents', icon: FileText, subtitle: 'Quản lý biểu mẫu và tài liệu' },
+  // { name: 'Mua hàng', href: '/purchase', icon: ShoppingCart, subtitle: 'Quản lý quy trình mua sắm' },
   { name: 'Ngân sách', href: '/budget', icon: DollarSign, subtitle: 'Quản lý chi phí và ngân sách' },
+  //{ name: 'Đơn hàng', href: '/orders', icon: ShoppingCart, subtitle: 'Quản lý đơn hàng khách hàng' },
   { name: 'Rủi ro', href: '/risk', icon: AlertTriangle, subtitle: 'Quản lý rủi ro dự án' },
   { name: 'Lịch họp', href: '/meetings', icon: Calendar, subtitle: 'Quản lý cuộc họp và gate review' },
   { name: 'Báo cáo', href: '/reports', icon: BarChart3, subtitle: 'Báo cáo và thống kê' },
-  { name: 'Cài đặt', href: '/settings', icon: Settings, subtitle: 'Cài đặt hệ thống' },
 ];
 
 interface SidebarProps {
@@ -31,16 +36,29 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false, onToggle }) => {
   const location = useLocation();
+  const [isNotesOpen, setIsNotesOpen] = useState(false);
 
   return (
     <div
-      className={`flex flex-col bg-white shadow-lg border-r border-gray-200 transition-all duration-300 ${
+      className={`flex flex-col bg-white shadow-lg border-r border-gray-200 transition-all duration-300 relative ${
         collapsed ? "w-20" : "w-85"
       }`}
     >
+      {/* Toggle Button - Positioned in middle */}
+      <button
+        onClick={onToggle}
+        className="absolute top-1/2 -right-4 transform -translate-y-1/2 z-50 w-8 h-8 bg-white border border-gray-200 rounded-full shadow-md hover:shadow-lg transition-all duration-200 flex items-center justify-center hover:bg-gray-50"
+        title={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
+      >
+        {collapsed ? (
+          <ChevronsRight className="h-4 w-4 text-gray-700 font-bold" strokeWidth={3} />
+        ) : (
+          <ChevronsLeft className="h-4 w-4 text-gray-700 font-bold" strokeWidth={3} />
+        )}
+      </button>
       {/* Logo */}
-      <div className="flex items-center justify-between h-16 px-4 border-b border-gray-200">
-        {!collapsed && (
+      <div className="flex items-center justify-center h-16 px-4 border-b border-gray-200">
+        {!collapsed ? (
           <div className="flex items-center space-x-2">
             <div className="w-10 h-10 rounded-lg overflow-hidden">
               <img
@@ -53,10 +71,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false, onToggle })
               R&D Management
             </span>
           </div>
-        )}
-        {collapsed && (
-          <div className="w-12 h-10 bg-blue-600 rounded-lg flex items-center justify-center mx-auto">
-            <span className="text-white font-bold text-sm">RD</span>
+        ) : (
+          <div className="w-10 h-10 rounded-lg overflow-hidden">
+            <img
+              src="https://ctuav.vn/wp-content/uploads/2024/08/Logo-moi-ctuav-e1755917887778.png"
+              alt="R&D"
+              className="w-full h-full object-contain bg-white"
+            />
           </div>
         )}
       </div>
@@ -116,28 +137,48 @@ export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false, onToggle })
         })}
       </nav>
 
-      {/* User Profile */}
-      <div className="p-4 border-t border-gray-200">
-        <div
-          className={`flex items-center ${
-            collapsed ? "justify-center" : "space-x-3"
-          }`}
+      {/* Notes Button */}
+      <div className="px-4 pb-4 border-t border-gray-200">
+        <button
+          onClick={() => setIsNotesOpen(true)}
+          className={`
+            group flex items-start rounded-lg transition-all duration-200 w-full
+            ${collapsed ? "px-2 py-3 justify-center" : "px-3 py-3"}
+            text-gray-700 hover:bg-yellow-50 hover:text-yellow-700 relative
+          `}
+          title={collapsed ? "Ghi chú của tôi" : undefined}
         >
-          <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
-            <span className="text-white font-medium text-sm">AU</span>
-          </div>
+          <StickyNote
+            className={`
+              h-5 w-5 transition-colors duration-200 flex-shrink-0
+              ${collapsed ? "mr-0" : "mr-3 mt-0.5"}
+              text-yellow-600 group-hover:text-yellow-700
+            `}
+          />
           {!collapsed && (
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-900 truncate">
-                Admin User
-              </p>
-              <p className="text-xs text-gray-500 truncate">
-                System Administrator
-              </p>
+            <div className="flex flex-col">
+              <span className="font-medium text-sm">Ghi chú</span>
+              <span className="text-xs mt-0.5 text-gray-500">
+                Ghi chú cá nhân và họp
+              </span>
             </div>
           )}
-        </div>
+
+          {/* Tooltip for collapsed state */}
+          {collapsed && (
+            <div className="absolute left-full ml-2 px-2 py-1 bg-gray-800 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
+              Ghi chú của tôi
+              <div className="absolute top-1/2 left-0 transform -translate-y-1/2 -translate-x-1 w-2 h-2 bg-gray-800 rotate-45"></div>
+            </div>
+          )}
+        </button>
       </div>
+
+      {/* Notes Dialog */}
+      <NotesDialog
+        isOpen={isNotesOpen}
+        onClose={() => setIsNotesOpen(false)}
+      />
     </div>
   );
 };

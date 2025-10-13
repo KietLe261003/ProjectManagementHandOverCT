@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { useFrappePostCall } from 'frappe-react-sdk';
+import { useFrappePostCall, useFrappeDeleteDoc } from 'frappe-react-sdk';
 import { useTaskProgressCalculation } from '@/services/taskProgressService';
 import { AlertTriangle } from 'lucide-react';
 
@@ -14,12 +14,90 @@ interface DeleteSubTaskProps {
 
 const DeleteSubTask: React.FC<DeleteSubTaskProps> = ({ subtask, isOpen, onClose, onSuccess }) => {
   const { call: deleteSubTask, loading, error } = useFrappePostCall('frappe.client.delete');
+  const { deleteDoc } = useFrappeDeleteDoc();
   const { calculateAndUpdateTaskProgress } = useTaskProgressCalculation();
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const handleDelete = async () => {
     if (!subtask) return;
 
+    setIsDeleting(true);
     try {
+      // Step 1: Fetch tất cả File attachments của SubTask này
+      const filesResponse = await fetch('/api/method/frappe.client.get_list', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Frappe-CSRF-Token': (window as any).csrf_token || ''
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          doctype: 'File',
+          fields: ['name'],
+          filters: [
+            ['attached_to_doctype', '=', 'SubTask'],
+            ['attached_to_name', '=', subtask.name]
+          ],
+        })
+      });
+
+      if (filesResponse.ok) {
+        const filesResult = await filesResponse.json();
+        const files = filesResult.message || [];
+
+        // Xóa dependencies của từng File trước khi xóa File
+        if (files.length > 0) {
+          for (const file of files) {
+            try {
+              // Fetch all status_File records
+              const statusFileResponse = await fetch('/api/method/frappe.client.get_list', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                  'X-Frappe-CSRF-Token': (window as any).csrf_token || ''
+                },
+                credentials: 'include',
+                body: JSON.stringify({
+                  doctype: 'status_File',
+                  fields: ['name', 'file_name'],
+                  filters: [],
+                  limit: 0
+                })
+              });
+
+              if (statusFileResponse.ok) {
+                const statusFileResult = await statusFileResponse.json();
+                const allStatusFiles = statusFileResult.message || [];
+                
+                // Filter to find matching status_File records
+                const matchingStatusFiles = allStatusFiles.filter((sf: any) => sf.file_name === file.name);
+
+                // Xóa tất cả matching status_File records
+                for (const statusFile of matchingStatusFiles) {
+                  try {
+                    await deleteDoc('status_File', statusFile.name);
+                  } catch (statusError) {
+                    console.error('Error deleting status record:', statusFile.name, statusError);
+                  }
+                }
+              }
+            } catch (statusFileError) {
+              console.warn('Could not delete status_File for file:', file.name, statusFileError);
+            }
+
+            // Sau khi xóa status_File, mới xóa File
+            try {
+              await deleteDoc('File', file.name);
+            } catch (fileError) {
+              console.error('Error deleting file:', file.name, fileError);
+            }
+          }
+        }
+      }
+
+      // Step 2: Xóa SubTask
       await deleteSubTask({
         doctype: 'SubTask',
         name: subtask.name
@@ -41,6 +119,9 @@ const DeleteSubTask: React.FC<DeleteSubTaskProps> = ({ subtask, isOpen, onClose,
       onClose();
     } catch (err) {
       console.error('Error deleting subtask:', err);
+      alert('Error deleting subtask. Please try again.');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -77,9 +158,11 @@ const DeleteSubTask: React.FC<DeleteSubTaskProps> = ({ subtask, isOpen, onClose,
               <strong>Warning:</strong> Deleting this subtask will also remove:
             </div>
             <ul className="text-sm text-red-700 mt-1 ml-4 list-disc">
+              <li><strong>Delete ALL status_File records</strong> (file status tracking linked to file attachments)</li>
+              <li><strong>Delete ALL file attachments/documents</strong> (files attached to this subtask)</li>
               <li>All subtask progress data</li>
               <li>Subtask timeline and activities</li>
-              <li>Related comments and attachments</li>
+              <li>Related comments</li>
               <li>Any associated time logs</li>
             </ul>
           </div>
@@ -93,16 +176,16 @@ const DeleteSubTask: React.FC<DeleteSubTaskProps> = ({ subtask, isOpen, onClose,
         </div>
 
         <DialogFooter className="flex gap-2">
-          <Button type="button" variant="outline" onClick={handleCancel}>
+          <Button type="button" variant="outline" onClick={handleCancel} disabled={isDeleting}>
             Cancel
           </Button>
           <Button 
             type="button" 
             variant="destructive" 
             onClick={handleDelete}
-            disabled={loading}
+            disabled={isDeleting || loading}
           >
-            {loading ? 'Deleting...' : 'Delete SubTask'}
+            {isDeleting ? 'Deleting...' : loading ? 'Deleting...' : 'Delete SubTask'}
           </Button>
         </DialogFooter>
       </DialogContent>

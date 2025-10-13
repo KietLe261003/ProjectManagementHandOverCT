@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useCreatePhaseTask } from '@/services/phaseTaskService';
 import { useProjectUsers } from '@/services/projectUsersService';
-import { useFrappeGetDoc } from 'frappe-react-sdk';
+import { useFrappeGetDoc, useFrappeGetDocList, useFrappeCreateDoc } from 'frappe-react-sdk';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,7 +14,27 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from '@/utils/toastUtils';
+import { CreateProjectPhase } from '../phase/CreateProjectPhase';
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
 
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  }
+}
 interface CreateTaskProps {
   isOpen: boolean;
   onClose: () => void;
@@ -40,19 +60,58 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
     task_weight: 1,
     exp_start_date: '',
     exp_end_date: '',
-    assign_to: ''
+    assign_to: '',
+    selectedPhase: phaseId || '', // Use passed phaseId or empty for selection
+    team: '',
+    approver: ''
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCreatePhaseModalOpen, setIsCreatePhaseModalOpen] = useState(false);
 
   const { createTaskWithPhase, isLoading } = useCreatePhaseTask();
+  
+  // Hook to create TaskTeam_Approver
+  const { createDoc: createTaskTeamApprover } = useFrappeCreateDoc();
   
   // Fetch project users for assignment dropdown
   const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
   
+  // Fetch teams for team selection
+  const { data: teams, isLoading: teamsLoading, mutate: mutateTeams } = useFrappeGetDocList('Team', {
+    fields: ['name', 'team', 'teamlead'],
+    orderBy: { field: 'team', order: 'asc' }
+  });
+
+  // Fetch approver user info if available
+  const { data: approverInfo, mutate: mutateApproverInfo } = useFrappeGetDoc('User', formData.approver || undefined, {
+    fields: ['name', 'full_name', 'email'],
+  });
+
   // Fetch project data to validate dates
-  const { data: projectData } = useFrappeGetDoc('Project', projectName);
+  const { data: projectData, mutate: mutateProjectData } = useFrappeGetDoc('Project', projectName);
+
+  // Create a comprehensive mutate function for all data
+  const mutateAllData = async () => {
+    try {
+      await Promise.all([
+        mutateTeams(),
+        mutateProjectData(),
+        formData.approver ? mutateApproverInfo() : Promise.resolve()
+      ]);
+    } catch (error) {
+      console.error('Error refreshing data:', error);
+    }
+  };
+
+  // Fetch project phases for selection
+  const { data: projectPhases, isLoading: phasesLoading, mutate: mutatePhases } = useFrappeGetDocList('project_phase', {
+    fields: ['name', 'subject', 'status', 'start_date', 'end_date'],
+    filters: [['project', '=', projectName]],
+    orderBy: { field: 'start_date', order: 'asc' },
+    limit: 0 // Get all phases
+  });
 
   const handleInputChange = (field: string, value: string | number) => {
     setFormData(prev => ({
@@ -69,11 +128,31 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
     }
   };
 
+  // Special handler for team selection with auto-approver population
+  const handleTeamChange = async (teamName: string) => {
+    const selectedTeam = teams?.find(team => team.name === teamName);
+    
+    setFormData(prev => ({
+      ...prev,
+      team: teamName,
+      approver: selectedTeam?.teamlead || ''
+    }));
+
+    // Refresh approver info if available
+    if (selectedTeam?.teamlead) {
+      setTimeout(() => mutateApproverInfo(), 100);
+    }
+  };
+
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
 
     if (!formData.subject.trim()) {
       newErrors.subject = 'Task subject is required';
+    }
+
+    if (!formData.selectedPhase) {
+      newErrors.selectedPhase = 'Please select a phase for this task';
     }
 
     setErrors(newErrors);
@@ -125,30 +204,44 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
         // Only include date fields if they have values
         exp_start_date: formData.exp_start_date || undefined,
         exp_end_date: formData.exp_end_date || undefined,
-        phaseId: phaseId, // Add phaseId to the data object
+        phaseId: formData.selectedPhase || phaseId, // Use selected phase or fallback to passed phaseId
         assign_to: formData.assign_to || undefined // Only include if not empty
       };
 
-      console.log('Creating task with data:', taskData);
-      console.log('Date fields:', {
-        exp_start_date: formData.exp_start_date,
-        exp_end_date: formData.exp_end_date
-      });
 
       // Use the service to create task with optional phase
       const result = await createTaskWithPhase(taskData);
-      console.log('Task with phase created:', result);
+
+      // Create TaskTeam_Approver record if team is selected
+      if (formData.team && formData.approver && result.task) {
+        try {
+          await createTaskTeamApprover('TaskTeam_Approver', {
+            task: result.task.name,
+            team: formData.team,
+            approver: formData.approver
+          });
+        } catch (teamApproverError) {
+          console.error('Error creating TaskTeam_Approver:', teamApproverError);
+          // Don't fail the whole operation if this fails
+        }
+      }
 
       // Show success message with assignment info
       let successMessage = `Task "${formData.subject}" has been created successfully.`;
       if (result.todo && formData.assign_to) {
-        console.log('Task assigned and ToDo created for:', formData.assign_to);
         successMessage += ` Task has been assigned to ${formData.assign_to}.`;
+      }
+      if (formData.team) {
+        const approverDisplayName = approverInfo?.full_name || formData.approver;
+        successMessage += ` Team "${formData.team}" has been assigned with approver "${approverDisplayName}".`;
       }
       
       toast.success("Task created successfully", {
         description: successMessage,
       });
+
+      // Refresh all data after successful creation
+      await mutateAllData();
 
       // Reset form
       setFormData({
@@ -161,7 +254,10 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
         task_weight: 1,
         exp_start_date: '',
         exp_end_date: '',
-        assign_to: ''
+        assign_to: '',
+        selectedPhase: '',
+        team: '',
+        approver: ''
       });
       setErrors({});
       
@@ -213,7 +309,10 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
       task_weight: 1,
       exp_start_date: '',
       exp_end_date: '',
-      assign_to: ''
+      assign_to: '',
+      selectedPhase: '',
+      team: '',
+      approver: ''
     });
     setErrors({});
     onClose();
@@ -221,14 +320,14 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-[600px]">
+      <DialogContent className="sm:max-w-[600px] max-h-[95vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <span className="text-2xl">📝</span>
             Create New Task
           </DialogTitle>
           <DialogDescription>
-            Create a new task for project: <strong>{projectName}</strong>
+            Create a new task for project: <strong>{projectData?.project_name}</strong>
             {phaseId && (
               <>
                 <br />
@@ -236,19 +335,21 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
               </>
             )}
             <br />
-            <span className="text-gray-600">💡 Assigning to a user will automatically create a ToDo item for them</span>
+            <span className="text-gray-600">💡 Tasks must be assigned to a project phase and can optionally be assigned to a user</span>
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="grid grid-cols-1 gap-4">
             <div className='flex flex-col gap-4'>
-              <Label htmlFor="subject">Task Subject *</Label>
+              <Label>
+                  Subject <span className="text-red-500">*</span>
+              </Label>
               <Input
                 id="subject"
                 value={formData.subject}
                 onChange={(e) => handleInputChange('subject', e.target.value)}
-                placeholder="Enter task subject..."
+                placeholder="Enter subject..."
                 className={errors.subject ? 'border-red-500' : ''}
               />
               {errors.subject && (
@@ -256,17 +357,7 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
               )}
             </div>
 
-            <div className='flex flex-col gap-4'>
-              <Label htmlFor="description">Description</Label>
-              <textarea
-                id="description"
-                value={formData.description}
-                onChange={(e) => handleInputChange('description', e.target.value)}
-                placeholder="Enter task description..."
-                rows={3}
-                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-              />
-            </div>
+            
 
             <div className="grid grid-cols-2 gap-4">
               <div className='flex flex-col gap-4'>
@@ -280,7 +371,6 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
                   <option value="Low">Low</option>
                   <option value="Medium">Medium</option>
                   <option value="High">High</option>
-                  <option value="Urgent">Urgent</option>
                 </select>
               </div>
 
@@ -330,29 +420,86 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
               )}
             </div>
 
+            {/* Phase Selection Field */}
+            <div className='flex flex-col gap-4'>
+              <Label htmlFor="selectedPhase">
+                Project Phase <span className="text-red-500">*</span>
+              </Label>
+              <div className="flex flex-col items-center gap-2">
+                {(!projectPhases || projectPhases.length === 0) && !phasesLoading ? (
+                  <div className="flex h-10 w-full rounded-md border border-input bg-gray-50 px-3 py-2 text-sm text-gray-500 items-center">
+                    No phases available for this project
+                  </div>
+                ) : (
+                  <select
+                    id="selectedPhase"
+                    value={formData.selectedPhase}
+                    onChange={(e) => handleInputChange('selectedPhase', e.target.value)}
+                    className={`flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${errors.selectedPhase ? 'border-red-500' : ''}`}
+                    disabled={phasesLoading}
+                  >
+                    <option value="">Choose a phase...</option>
+                    {projectPhases?.map((phase: any) => (
+                      <option key={phase.name} value={phase.name}>
+                        {phase.subject} {phase.status && `(${phase.status})`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsCreatePhaseModalOpen(true)}
+                  className="whitespace-nowrap w-full"
+                >
+                  {(!projectPhases || projectPhases.length === 0) && !phasesLoading ? 'Create First Phase' : 'Create Other Phase'}
+                </Button>
+              </div>
+              {errors.selectedPhase && (
+                <p className="text-sm text-red-600 mt-1">{errors.selectedPhase}</p>
+              )}
+              {phasesLoading && (
+                <p className="text-sm text-gray-500">Loading phases...</p>
+              )}
+              {phaseId && (
+                <p className="text-sm text-blue-600">
+                  💡 Phase is pre-selected from current view
+                </p>
+              )}
+            </div>
+            {/* Team and Approver Fields */}
             <div className="grid grid-cols-2 gap-4">
               <div className='flex flex-col gap-4'>
-                <Label htmlFor="expected_time">Expected Time (hours)</Label>
-                <Input
-                  id="expected_time"
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={formData.expected_time}
-                  onChange={(e) => handleInputChange('expected_time', Number(e.target.value))}
-                  placeholder="0"
-                />
+                <Label htmlFor="team">Team</Label>
+                <select
+                  id="team"
+                  value={formData.team}
+                  onChange={(e) => handleTeamChange(e.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  disabled={teamsLoading}
+                >
+                  <option value="">Select team (Optional)</option>
+                  {teams?.map((team: any) => (
+                    <option key={team.name} value={team.name}>
+                      {team.team_name || team.name}
+                    </option>
+                  ))}
+                </select>
+                {teamsLoading && (
+                  <p className="text-sm text-gray-500">Loading teams...</p>
+                )}
               </div>
 
               <div className='flex flex-col gap-4'>
-                <Label htmlFor="task_weight">Task Weight</Label>
+                <Label htmlFor="approver">Approver</Label>
                 <Input
-                  id="task_weight"
-                  type="number"
-                  min="1"
-                  value={formData.task_weight}
-                  onChange={(e) => handleInputChange('task_weight', Number(e.target.value))}
-                  placeholder="1"
+                  id="approver"
+                  value={formData.approver ? (approverInfo?.full_name || formData.approver) : ''}
+                  onChange={(e) => handleInputChange('approver', e.target.value)}
+                  placeholder="Auto-filled from team lead"
+                  readOnly
+                  className="bg-gray-50"
                 />
               </div>
             </div>
@@ -385,6 +532,19 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
                 )}
               </div>
             </div>
+
+            <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
+              <Label htmlFor="description">Description</Label>
+              <CKEditor
+                editor={ClassicEditor as any}
+                data={formData.description}
+                disabled={isSubmitting}
+                onChange={(_, editor) => handleInputChange('description', editor.getData())}
+                config={{
+                  extraPlugins: [Base64UploadPlugin], 
+                }}
+              />
+            </div>
           </div>
 
           {errors.submit && (
@@ -403,6 +563,19 @@ export const CreateTask: React.FC<CreateTaskProps> = ({
           </DialogFooter>
         </form>
       </DialogContent>
+
+      {/* Create Project Phase Modal */}
+      <CreateProjectPhase
+        isOpen={isCreatePhaseModalOpen}
+        onClose={() => setIsCreatePhaseModalOpen(false)}
+        projectName={projectName}
+        onSuccess={async () => {
+          // Close the create phase modal and refresh phases data
+          setIsCreatePhaseModalOpen(false);
+          // Refresh the phases list
+          await mutatePhases();
+        }}
+      />
     </Dialog>
   );
 };

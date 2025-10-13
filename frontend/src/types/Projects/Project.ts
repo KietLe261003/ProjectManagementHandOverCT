@@ -100,4 +100,6 @@ export interface Project{
 	subject?: string
 	/**	Message : Text - Message will be sent to the users to get their status on the Project	*/
 	message?: string
+	
+	rd_template?: string; 
 }

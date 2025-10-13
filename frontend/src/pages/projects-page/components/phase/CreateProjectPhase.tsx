@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useFrappeCreateDoc } from 'frappe-react-sdk';
+import { useFrappeCreateDoc, useFrappeGetDocList } from 'frappe-react-sdk';
 import {
   Dialog,
   DialogContent,
@@ -14,6 +14,26 @@ import { Label } from '@/components/ui/label';
 import { CalendarIcon, Loader2 } from 'lucide-react';
 import { useProjectUsers } from '@/services/projectUsersService';
 import { usePhaseAssignment } from '@/services/phaseService';
+import { CKEditor } from '@ckeditor/ckeditor5-react';
+import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
+
+function Base64UploadPlugin(editor: any) {
+  const fileRepository = editor.plugins.get('FileRepository');
+  fileRepository.createUploadAdapter = (loader: any) => {
+    return {
+      upload: () =>
+        loader.file.then(
+          (file: File) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ default: reader.result });
+              reader.readAsDataURL(file);
+            })
+        ),
+      abort: () => {}
+    };
+  };
+}
 
 interface CreateProjectPhaseProps {
   isOpen: boolean;
@@ -41,8 +61,12 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
   const { createDoc, loading, error } = useFrappeCreateDoc();
   const { assignPhase } = usePhaseAssignment();
   
+  const { data: projectData } = useFrappeGetDocList('Project', {
+  fields: ['project_name'],
+  filters: [['name', '=', projectName]]
+});
   // Fetch project users for assignment dropdown
-  const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
+  //const { data: projectUsers, isLoading: usersLoading } = useProjectUsers(projectName);
 
   const handleInputChange = (field: string, value: string | number) => {
     setFormData(prev => ({
@@ -118,11 +142,11 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[700px]">
         <DialogHeader>
           <DialogTitle>Create New Project Phase</DialogTitle>
           <DialogDescription>
-            Add a new phase to organize tasks and milestones for "{projectName}".
+            Add a new phase to organize tasks and milestones for "{projectData?.[0]?.project_name || projectName}".
           </DialogDescription>
         </DialogHeader>
 
@@ -151,7 +175,6 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
               <option value="Low">Low</option>
               <option value="Medium">Medium</option>
               <option value="High">High</option>
-              <option value="Critical">Critical</option>
             </select>
           </div>
 
@@ -166,7 +189,6 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
                   value={formData.start_date}
                   onChange={(e) => handleInputChange('start_date', e.target.value)}
                 />
-                <CalendarIcon className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
             </div>
             <div className="space-y-2">
@@ -179,7 +201,6 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
                   onChange={(e) => handleInputChange('end_date', e.target.value)}
                   min={formData.start_date || undefined}
                 />
-                <CalendarIcon className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
               </div>
             </div>
           </div>
@@ -198,39 +219,17 @@ export const CreateProjectPhase: React.FC<CreateProjectPhaseProps> = ({
             />
           </div>
 
-          {/* Assignment */}
-          <div className="space-y-2">
-            <Label htmlFor="assign_to">Assign To</Label>
-            <select
-              id="assign_to"
-              value={formData.assign_to}
-              onChange={(e) => handleInputChange('assign_to', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              disabled={usersLoading}
-            >
-              <option value="">Select user...</option>
-              {projectUsers?.map((projectUser) => (
-                <option 
-                  key={projectUser.name} 
-                  value={projectUser.user || projectUser.name}
-                >
-                  {projectUser.user || projectUser.name}
-                </option>
-              ))}
-            </select>
-            {usersLoading && <span className="text-sm text-gray-500">Loading users...</span>}
-          </div>
-
           {/* Details */}
-          <div className="space-y-2">
+          <div className="space-y-2 [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mb-1">
             <Label htmlFor="details">Description</Label>
-            <textarea
-              id="details"
-              value={formData.details}
-              onChange={(e) => handleInputChange('details', e.target.value)}
-              placeholder="Phase description, objectives, and key deliverables..."
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-              rows={3}
+            <CKEditor
+              editor={ClassicEditor as any}
+              data={formData.details}
+              disabled={loading}
+              onChange={(_, editor) => handleInputChange('details', editor.getData())}
+              config={{
+                extraPlugins: [Base64UploadPlugin],
+              }}
             />
           </div>
 

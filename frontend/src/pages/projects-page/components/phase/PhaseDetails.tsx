@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Calendar, DollarSign, Target, AlertCircle, CheckCircle2, Clock, Plus, Edit, Trash2, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Calendar, DollarSign, Target, AlertCircle, CheckCircle2, Clock, Plus, Edit, Trash2, RefreshCw, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CreateTask } from '../task/CreateTask';
 import { useFrappeGetDocList, useFrappeGetDoc } from 'frappe-react-sdk';
@@ -7,6 +7,7 @@ import EditPhase from './EditPhase';
 import DeletePhase from './DeletePhase';
 import { usePhaseProgressCalculation } from '@/services/phaseProgressService';
 import { PhaseDocuments } from '@/components/PhaseDocuments';
+import { DescriptionDisplay } from '@/components';
 
 interface PhaseDetailsProps {
   phase: any;
@@ -44,6 +45,12 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
     phase.name,
     'project_phase'
   );
+
+  // Fetch project data to get project_name
+  const { data: projectData } = useFrappeGetDocList('Project', {
+  fields: ['project_name'],
+  filters: [['name', '=', projectName]]
+});
 
   // Use currentPhase if available, otherwise fallback to phase prop
   const activePhase = currentPhase || phase;
@@ -306,13 +313,8 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
               </div>
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">{activePhase.subject}</h1>
-                <p className="text-sm text-gray-600">Phase Details</p>
               </div>
             </div>
-            
-            {activePhase.details && (
-              <p className="text-gray-700 leading-relaxed">{activePhase.details}</p>
-            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -361,11 +363,7 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
               style={{ width: `${calculatedPhaseProgress}%` }}
             ></div>
           </div>
-          {phaseTasks.length > 0 && (
-            <div className="mt-2 text-xs text-gray-500">
-              Task progress: {phaseTasks.map(task => `${task.subject}: ${task.progress || 0}%`).join(', ')}
-            </div>
-          )}
+
         </div>
       </div>
 
@@ -407,19 +405,29 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
           </div>
         </div>
       </div>
+      
+      {/* Description Section */}
+      {activePhase.details && (
+        <DescriptionDisplay
+          description={activePhase.details}
+          label="Description"
+          placeholder="No details available"
+        />
+      )}
 
       {/* Phase Information */}
       <div className="bg-white border border-gray-200 rounded-xl p-6">
-        <h3 className="text-xl font-semibold text-gray-900 mb-6">Phase Information</h3>
+        <h3 className="flex items-center gap-3 text-lg font-semibold text-slate-900 mb-4">
+          <div className="flex items-center justify-center h-9 w-9 rounded-lg bg-slate-100">
+            <BookOpen className="h-5 w-5 text-slate-600" />
+          </div>
+          <span>Phase Information</span>
+        </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Phase ID</span>
-              <span className="text-gray-900 font-semibold">{activePhase.name}</span>
-            </div>
-            <div className="flex items-center justify-between py-3 border-b border-gray-100">
-              <span className="text-gray-600 font-medium">Project</span>
-              <span className="text-gray-900 font-semibold">{projectName}</span>
+              <span className="text-gray-600 font-medium">Project Name</span>
+              <span className="text-gray-900 font-semibold">{projectData?.[0]?.project_name || projectName}</span>
             </div>
             <div className="flex items-center justify-between py-3 border-b border-gray-100">
               <span className="text-gray-600 font-medium">Status</span>
@@ -463,10 +471,6 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
                 )}
               </div>
             </div>
-            <div className="flex items-center justify-between py-3">
-              <span className="text-gray-600 font-medium">Estimated Cost</span>
-              <span className="text-xl font-bold text-green-600">{formatCurrency(phase.costing)}</span>
-            </div>
           </div>
         </div>
       </div>
@@ -475,6 +479,13 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
       <div className="bg-white border border-gray-200 rounded-xl p-6">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-semibold text-gray-900">Tasks in this Phase</h3>
+          <Button 
+            onClick={() => setIsCreateTaskModalOpen(true)}
+            className="flex items-center gap-2"
+          >
+            <Plus className="h-4 w-4" />
+            Add Task
+          </Button>
         </div>
 
         {tasksLoading ? (
@@ -494,7 +505,6 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
                 <div className="col-span-2 text-sm font-medium text-gray-700 text-center">Assign to</div>
                 <div className="col-span-2 text-sm font-medium text-gray-700 text-center">Status</div>
                 <div className="col-span-1 text-sm font-medium text-gray-700 text-center">Priority</div>
-                <div className="col-span-1 text-sm font-medium text-gray-700 text-center">Actions</div>
               </div>
             </div>
 
@@ -502,7 +512,7 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
             <div className="divide-y divide-gray-100">
               {phaseTasks && phaseTasks.length > 0 ? (
                 phaseTasks.map((task: any, index: number) => (
-                  <div key={task.name} className="grid grid-cols-12 gap-4 px-6 py-4 hover:bg-gray-50 transition-colors">
+                  <div key={task.name} className="grid grid-cols-12 gap-4 px-6 py-4 hover:bg-gray-50 transition-colors" onClick={() => onViewTaskDetails?.(task)}>
                     <div className="col-span-1 flex items-center">
                       <span className="text-sm text-gray-600">{index + 1}</span>
                     </div>
@@ -555,18 +565,6 @@ export const PhaseDetails: React.FC<PhaseDetailsProps> = ({
                         <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getPriorityColor(task.priority)}`}>
                           {task.priority}
                         </span>
-                      )}
-                    </div>
-                    <div className="col-span-1 flex items-center justify-center">
-                      {onViewTaskDetails && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => onViewTaskDetails(task)}
-                          className="h-7 px-2 text-xs"
-                        >
-                          View
-                        </Button>
                       )}
                     </div>
                   </div>

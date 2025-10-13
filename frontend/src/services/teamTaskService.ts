@@ -11,6 +11,7 @@ export class TeamTaskService {
       data: allTasks,
       isLoading: isLoadingTasks,
       error: tasksError,
+      mutate: mutateTasks
     } = useFrappeGetDocList<Task>("Task", {
       fields: [
         "name",
@@ -32,6 +33,7 @@ export class TeamTaskService {
       data: allSubTasks,
       isLoading: isLoadingSubTasks,
       error: subTasksError,
+      mutate: mutateSubTasks
     } = useFrappeGetDocList<SubTask>("SubTask", {
       fields: [
         "name",
@@ -46,11 +48,16 @@ export class TeamTaskService {
       limit: 0,
     });
 
+    const mutate = async () => {
+      await Promise.all([mutateTasks(), mutateSubTasks()]);
+    };
+
     return {
       allTasks: allTasks || [],
       allSubTasks: allSubTasks || [],
       isLoading: isLoadingTasks || isLoadingSubTasks,
       error: tasksError || subTasksError,
+      mutate
     };
   }
   static getAllTaskOfTeam() {

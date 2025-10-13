@@ -63,7 +63,7 @@
   },
   {
    "fieldname": "details",
-   "fieldtype": "Data",
+   "fieldtype": "Text Editor",
    "label": "Details"
   },
   {

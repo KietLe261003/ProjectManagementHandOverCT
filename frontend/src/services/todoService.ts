@@ -110,7 +110,7 @@ export class TodoService {
 
   // Get all todos for all users (for team management)
   static useAllTodos() {
-    const { data: todos, isLoading, error } = useFrappeGetDocList<ToDo>('ToDo', {
+    const { data: todos, isLoading, error, mutate } = useFrappeGetDocList<ToDo>('ToDo', {
       fields: [
         'name',
         'status',
@@ -129,7 +129,8 @@ export class TodoService {
     return {
       todos: todos || [],
       isLoading,
-      error
+      error,
+      mutate
     };
   }
 }
