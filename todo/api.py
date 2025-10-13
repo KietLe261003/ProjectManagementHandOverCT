@@ -183,3 +183,18 @@ def remove_project_member(project_name, user):
     except Exception as e:
         frappe.log_error(frappe.get_traceback(), "Remove Project Member Error")
         frappe.throw(str(e))
+
+import frappe
+from frappe.utils.oauth import get_oauth2_authorize_url
+
+@frappe.whitelist(allow_guest=True)
+def start_microsoft_sso():
+    """
+    Generates the Microsoft OAuth2 authorize URL and redirects the user to it.
+    """
+    redirect_to = frappe.form_dict.get("redirect_to", "/todo")
+
+    auth_url = get_oauth2_authorize_url('office_365', redirect_to)
+
+    frappe.local.response["type"] = "redirect"
+    frappe.local.response["location"] = auth_url
