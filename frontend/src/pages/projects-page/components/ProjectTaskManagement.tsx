@@ -13,8 +13,54 @@ interface ProjectTaskManagementProps {
   onViewSubTaskDetails?: (subtask: any) => void;
 }
 
-export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({ 
-  projectName, 
+// Helper function to fetch data in batches to avoid "Request Line is too large" error
+const fetchInBatches = async <T,>(
+  doctype: string,
+  fields: string[],
+  filterField: string,
+  values: string[],
+  batchSize: number = 50
+): Promise<T[]> => {
+  if (values.length === 0) return [];
+
+  const batches: string[][] = [];
+  for (let i = 0; i < values.length; i += batchSize) {
+    batches.push(values.slice(i, i + batchSize));
+  }
+
+  const allResults: T[] = [];
+  for (const batch of batches) {
+    try {
+      const response = await fetch('/api/method/frappe.client.get_list', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Frappe-CSRF-Token': (window as any).csrf_token || ''
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          doctype,
+          fields,
+          filters: [[filterField, 'in', batch]],
+          limit_page_length: 0
+        })
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        allResults.push(...(result.message || []));
+      }
+    } catch (error) {
+      console.error(`Error fetching ${doctype} batch:`, error);
+    }
+  }
+
+  return allResults;
+};
+
+export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
+  projectName,
   onViewPhaseDetails,
   onViewTaskDetails,
   onViewSubTaskDetails
@@ -42,17 +88,55 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
   });
 
   // Get task names from phases to filter subtasks
-  const phaseTaskNames = phasesWithTasks.flatMap(phase => 
+  const phaseTaskNames = phasesWithTasks.flatMap(phase =>
     phase.tasks?.map((phaseTask: any) => phaseTask.task) || []
   );
 
-  // Fetch subtasks only for tasks that are in phases
-  const { data: subtasks, isLoading: subtasksLoading, mutate: mutateSubtasks } = useFrappeGetDocList('SubTask', {
-    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description','priority'],
-    filters: phaseTaskNames.length > 0 ? [['task', 'in', phaseTaskNames]] : [['task', '=', 'dummy-non-existent-task']],
+  const BATCH_SIZE = 50; // Limit to avoid "Request Line is too large" error
+  const shouldUseBatchForSubtasks = phaseTaskNames.length > BATCH_SIZE;
+
+  // Fetch subtasks - use first batch with hook, rest manually
+  const subtaskBatches: string[][] = [];
+  if (shouldUseBatchForSubtasks) {
+    for (let i = 0; i < phaseTaskNames.length; i += BATCH_SIZE) {
+      subtaskBatches.push(phaseTaskNames.slice(i, i + BATCH_SIZE));
+    }
+  }
+
+  const { data: subtasksFirstBatch, isLoading: subtasksLoading, mutate: mutateSubtasks } = useFrappeGetDocList('SubTask', {
+    fields: ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description', 'priority'],
+    filters: shouldUseBatchForSubtasks
+      ? (subtaskBatches.length > 0 ? [['task', 'in', subtaskBatches[0]]] : [['task', '=', 'dummy-non-existent-task']])
+      : (phaseTaskNames.length > 0 ? [['task', 'in', phaseTaskNames]] : [['task', '=', 'dummy-non-existent-task']]),
     orderBy: { field: 'start_date', order: 'asc' },
-    limit: 0 // Get subtasks only for phase tasks
+    limit: 0
   });
+
+  // Fetch remaining subtask batches manually
+  const [subtasksRemainingBatches, setSubtasksRemainingBatches] = useState<any[]>([]);
+  useEffect(() => {
+    if (!shouldUseBatchForSubtasks || subtaskBatches.length <= 1) {
+      setSubtasksRemainingBatches([]);
+      return;
+    }
+
+    const fetchRemaining = async () => {
+      const remaining = await fetchInBatches<any>(
+        'SubTask',
+        ['name', 'subject', 'task', 'status', 'progress', 'start_date', 'end_date', 'description', 'priority'],
+        'task',
+        phaseTaskNames.slice(BATCH_SIZE), // Skip first batch already fetched by hook
+        BATCH_SIZE
+      );
+      setSubtasksRemainingBatches(remaining);
+    };
+
+    fetchRemaining();
+  }, [phaseTaskNames.join(','), shouldUseBatchForSubtasks]);
+
+  const subtasks = shouldUseBatchForSubtasks
+    ? [...(subtasksFirstBatch || []), ...subtasksRemainingBatches]
+    : subtasksFirstBatch;
 
   // Fetch assignment data for phases
   const { data: phaseAssignments } = useFrappeGetDocList('ToDo', {
@@ -64,25 +148,149 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
     limit: 0
   });
 
-  // Fetch assignment data for tasks
-  const { data: taskAssignments } = useFrappeGetDocList('ToDo', {
+  // Fetch assignment data for tasks - use batch if too many
+  const taskNames = tasks?.map(t => t.name) || [];
+  const shouldUseBatchForTaskAssignments = taskNames.length > BATCH_SIZE;
+
+  const { data: taskAssignmentsFirstBatch } = useFrappeGetDocList('ToDo', {
     fields: ['name', 'allocated_to', 'reference_name'],
-    filters: [
-      ['reference_type', '=', 'Task'],
-      ['reference_name', 'in', tasks?.map(t => t.name) || []]
-    ],
+    filters: shouldUseBatchForTaskAssignments
+      ? [
+        ['reference_type', '=', 'Task'],
+        ['reference_name', 'in', taskNames.slice(0, BATCH_SIZE)]
+      ]
+      : [
+        ['reference_type', '=', 'Task'],
+        ['reference_name', 'in', taskNames]
+      ],
     limit: 0
   });
 
-  // Fetch assignment data for subtasks
-  const { data: subtaskAssignments } = useFrappeGetDocList('ToDo', {
+  // Fetch remaining task assignments
+  const [taskAssignmentsRemaining, setTaskAssignmentsRemaining] = useState<any[]>([]);
+  useEffect(() => {
+    if (!shouldUseBatchForTaskAssignments || taskNames.length <= BATCH_SIZE) {
+      setTaskAssignmentsRemaining([]);
+      return;
+    }
+
+    const fetchRemaining = async () => {
+      const remaining: any[] = [];
+      const batches: string[][] = [];
+      for (let i = BATCH_SIZE; i < taskNames.length; i += BATCH_SIZE) {
+        batches.push(taskNames.slice(i, i + BATCH_SIZE));
+      }
+
+      for (const batch of batches) {
+        try {
+          const response = await fetch('/api/method/frappe.client.get_list', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-Frappe-CSRF-Token': (window as any).csrf_token || ''
+            },
+            credentials: 'include',
+            body: JSON.stringify({
+              doctype: 'ToDo',
+              fields: ['name', 'allocated_to', 'reference_name'],
+              filters: [
+                ['reference_type', '=', 'Task'],
+                ['reference_name', 'in', batch]
+              ],
+              limit_page_length: 0
+            })
+          });
+
+          if (response.ok) {
+            const result = await response.json();
+            remaining.push(...(result.message || []));
+          }
+        } catch (error) {
+          console.error('Error fetching task assignments batch:', error);
+        }
+      }
+      setTaskAssignmentsRemaining(remaining);
+    };
+
+    fetchRemaining();
+  }, [taskNames.join(','), shouldUseBatchForTaskAssignments]);
+
+  const taskAssignments = shouldUseBatchForTaskAssignments
+    ? [...(taskAssignmentsFirstBatch || []), ...taskAssignmentsRemaining]
+    : taskAssignmentsFirstBatch;
+
+  // Fetch assignment data for subtasks - use batch if too many
+  const subtaskNames = subtasks?.map(s => s.name) || [];
+  const shouldUseBatchForSubtaskAssignments = subtaskNames.length > BATCH_SIZE;
+
+  const { data: subtaskAssignmentsFirstBatch } = useFrappeGetDocList('ToDo', {
     fields: ['name', 'allocated_to', 'reference_name'],
-    filters: [
-      ['reference_type', '=', 'SubTask'],
-      ['reference_name', 'in', subtasks?.map(s => s.name) || []]
-    ],
+    filters: shouldUseBatchForSubtaskAssignments
+      ? [
+        ['reference_type', '=', 'SubTask'],
+        ['reference_name', 'in', subtaskNames.slice(0, BATCH_SIZE)]
+      ]
+      : [
+        ['reference_type', '=', 'SubTask'],
+        ['reference_name', 'in', subtaskNames]
+      ],
     limit: 0
   });
+
+  // Fetch remaining subtask assignments
+  const [subtaskAssignmentsRemaining, setSubtaskAssignmentsRemaining] = useState<any[]>([]);
+  useEffect(() => {
+    if (!shouldUseBatchForSubtaskAssignments || subtaskNames.length <= BATCH_SIZE) {
+      setSubtaskAssignmentsRemaining([]);
+      return;
+    }
+
+    const fetchRemaining = async () => {
+      const remaining: any[] = [];
+      const batches: string[][] = [];
+      for (let i = BATCH_SIZE; i < subtaskNames.length; i += BATCH_SIZE) {
+        batches.push(subtaskNames.slice(i, i + BATCH_SIZE));
+      }
+
+      for (const batch of batches) {
+        try {
+          const response = await fetch('/api/method/frappe.client.get_list', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-Frappe-CSRF-Token': (window as any).csrf_token || ''
+            },
+            credentials: 'include',
+            body: JSON.stringify({
+              doctype: 'ToDo',
+              fields: ['name', 'allocated_to', 'reference_name'],
+              filters: [
+                ['reference_type', '=', 'SubTask'],
+                ['reference_name', 'in', batch]
+              ],
+              limit_page_length: 0
+            })
+          });
+
+          if (response.ok) {
+            const result = await response.json();
+            remaining.push(...(result.message || []));
+          }
+        } catch (error) {
+          console.error('Error fetching subtask assignments batch:', error);
+        }
+      }
+      setSubtaskAssignmentsRemaining(remaining);
+    };
+
+    fetchRemaining();
+  }, [subtaskNames.join(','), shouldUseBatchForSubtaskAssignments]);
+
+  const subtaskAssignments = shouldUseBatchForSubtaskAssignments
+    ? [...(subtaskAssignmentsFirstBatch || []), ...subtaskAssignmentsRemaining]
+    : subtaskAssignmentsFirstBatch;
 
   // Get unique assignees to fetch user details
   const allAssignees = [
@@ -140,7 +348,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
               },
               credentials: 'include'
             });
-            
+
             if (response.ok) {
               const phaseDoc = await response.json();
               results.push(phaseDoc.data);
@@ -157,12 +365,12 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
         }
         setPhasesWithTasks(results);
       };
-      
+
       fetchPhasesWithTasks();
     } else {
       setPhasesWithTasks([]);
     }
-    }, [phasesList?.length, phasesList?.map(p => p.name).join(',')]);  // More stable dependencies
+  }, [phasesList?.length, phasesList?.map(p => p.name).join(',')]);  // More stable dependencies
 
   const togglePhase = (phaseId: string) => {
     const newExpanded = new Set(expandedPhases);
@@ -226,8 +434,8 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
       <div className="flex items-center justify-between">
         <h3 className="text-xl font-semibold text-gray-900">Project Phases</h3>
         <div className="flex items-center gap-2">
-          <Button 
-            size="sm" 
+          <Button
+            size="sm"
             variant="outline"
             className="flex items-center gap-2"
             onClick={() => setIsCreateTaskModalOpen(true)}
@@ -235,8 +443,8 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
             <Plus className="h-4 w-4" />
             Add Task
           </Button>
-          <Button 
-            size="sm" 
+          <Button
+            size="sm"
             className="flex items-center gap-2"
             onClick={() => setIsCreatePhaseModalOpen(true)}
           >
@@ -263,11 +471,11 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
           {projectPhases.map((phase: any) => {
             const isPhaseExpanded = expandedPhases.has(phase.name);
             const phaseTaskList = phase.tasks || [];
-            
+
             return (
               <div key={phase.name}>
                 {/* Phase Row */}
-                <div 
+                <div
                   className="bg-white hover:bg-blue-50 transition-colors cursor-pointer group"
                   onClick={() => togglePhase(phase.name)}
                   onDoubleClick={() => onViewPhaseDetails && onViewPhaseDetails(phase)}
@@ -296,7 +504,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                         <div className="mr-2 p-1 flex-shrink-0 w-6 h-6"></div>
                       )}
                       <div className="flex-1 min-w-0">
-                        <div 
+                        <div
                           className="font-medium text-blue-900 text-lg truncate group-hover:text-blue-700 transition-colors"
                           title={phase.subject || phase.name}
                         >
@@ -304,14 +512,14 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                         </div>
                       </div>
                     </div>
-                    
+
                     {/* Status Column */}
                     <div className="col-span-1 text-center">
                       <span className={`px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(phase.status || 'Open')}`}>
                         {phase.status || 'Open'}
                       </span>
                     </div>
-                    
+
                     {/* Priority Column */}
                     <div className="col-span-1 text-center">
                       {phase.priority && (
@@ -320,13 +528,13 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                         </span>
                       )}
                     </div>
-                    
+
                     {/* Progress Column */}
                     <div className="col-span-1 text-center">
                       <div className="flex items-center justify-center">
                         <div className="w-12 bg-gray-200 rounded-full h-2">
-                          <div 
-                            className="bg-blue-600 h-2 rounded-full transition-all duration-300" 
+                          <div
+                            className="bg-blue-600 h-2 rounded-full transition-all duration-300"
                             style={{ width: `${phase.progress || 0}%` }}
                           ></div>
                         </div>
@@ -335,17 +543,17 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                         </span>
                       </div>
                     </div>
-                    
+
                     {/* Assignee Column */}
                     <div className="col-span-2 text-center text-sm text-gray-600">
                       {getPhaseAssignee(phase.name) || '-'}
                     </div>
-                    
+
                     {/* Start Date Column */}
                     <div className="col-span-1 text-center text-sm text-gray-600">
                       {phase.start_date || '-'}
                     </div>
-                    
+
                     {/* End Date Column */}
                     <div className="col-span-1 text-center text-sm text-gray-600">
                       {phase.end_date || '-'}
@@ -359,21 +567,21 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                     {phaseTaskList.map((phaseTask: any, index: number) => {
                       // Find the actual task data for better display
                       const taskData = tasks?.find((t: any) => t.name === phaseTask.task);
-                      const displayTask = taskData || { 
-                        name: phaseTask.task, 
-                        subject: phaseTask.task, 
-                        status: 'Open' 
+                      const displayTask = taskData || {
+                        name: phaseTask.task,
+                        subject: phaseTask.task,
+                        status: 'Open'
                       };
-                      
+
                       // Get subtasks for this task
                       const taskSubtasks = subtasks?.filter((sub: any) => sub.task === phaseTask.task) || [];
                       const hasSubtasks = taskSubtasks.length > 0;
                       const isTaskExpanded = expandedTasks.has(phaseTask.task);
-                      
+
                       return (
                         <div key={`phase-task-${index}`}>
                           {/* Phase Task Row */}
-                          <div 
+                          <div
                             className="grid grid-cols-12 gap-3 py-3 px-12 border-b border-green-100 items-center hover:bg-green-100 cursor-pointer group transition-colors"
                             onClick={() => hasSubtasks && toggleTask(phaseTask.task)}
                             onDoubleClick={() => onViewTaskDetails && onViewTaskDetails(displayTask)}
@@ -399,7 +607,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                               {!hasSubtasks && (
                                 <div className="mr-2 p-1 flex-shrink-0 w-6 h-6"></div>
                               )}
-                              <span 
+                              <span
                                 className="truncate font-medium"
                                 title={displayTask.subject || phaseTask.task}
                               >
@@ -421,8 +629,8 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                             <div className="col-span-1 text-center">
                               <div className="flex items-center justify-center">
                                 <div className="w-10 bg-gray-200 rounded-full h-1.5">
-                                  <div 
-                                    className="bg-green-600 h-1.5 rounded-full transition-all duration-300" 
+                                  <div
+                                    className="bg-green-600 h-1.5 rounded-full transition-all duration-300"
                                     style={{ width: `${displayTask.progress || 0}%` }}
                                   ></div>
                                 </div>
@@ -441,12 +649,12 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                               {displayTask.exp_end_date || phaseTask.end_date || '-'}
                             </div>
                           </div>
-                          
+
                           {/* Subtasks for this phase task */}
                           {isTaskExpanded && hasSubtasks && (
                             <div className="bg-yellow-50/20">
                               {taskSubtasks.map((subtask: any, subIndex: number) => (
-                                <div 
+                                <div
                                   key={`subtask-${subIndex}`}
                                   className="grid grid-cols-12 gap-3 py-2 px-16 border-b border-yellow-100 items-center hover:bg-yellow-100 cursor-pointer group transition-colors"
                                   onDoubleClick={() => {
@@ -455,7 +663,7 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                                     }
                                   }}
                                 >
-                                  <div 
+                                  <div
                                     className="col-span-5 text-gray-700 text-sm truncate pl-9 group-hover:text-gray-900 font-medium transition-colors"
                                     title={subtask.subject}
                                   >
@@ -467,17 +675,17 @@ export const ProjectTaskManagement: React.FC<ProjectTaskManagementProps> = ({
                                     </span>
                                   </div>
                                   <div className="col-span-1 text-center">
-                                     {subtask.priority && (
-                                        <span className={`px-1 py-1 text-xs font-semibold rounded-full ${getPriorityColor(subtask.priority)}`}>
-                                          {subtask.priority}
-                                        </span>
-                                      )} 
+                                    {subtask.priority && (
+                                      <span className={`px-1 py-1 text-xs font-semibold rounded-full ${getPriorityColor(subtask.priority)}`}>
+                                        {subtask.priority}
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="col-span-1 text-center">
                                     <div className="flex items-center justify-center">
                                       <div className="w-8 bg-gray-200 rounded-full h-1">
-                                        <div 
-                                          className="bg-yellow-600 h-1 rounded-full transition-all duration-300" 
+                                        <div
+                                          className="bg-yellow-600 h-1 rounded-full transition-all duration-300"
                                           style={{ width: `${subtask.progress || 0}%` }}
                                         ></div>
                                       </div>
